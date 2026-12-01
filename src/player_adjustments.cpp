@@ -14,7 +14,7 @@ static std::string getFrameForStreak(ShipStreak type, float time);
 // modified rewrite of PlayerObject::update
 // called on every tick that isn't split or vanilla
 // modification at line: 153
-void SIPlayerObject::processPlayerTick(float dt) {
+void SIPlayerObject::updateWithAdjustments(float dt) {
 	auto dtModified = dt * 0.9f;
 
 	if (m_flashTime >= 0) {

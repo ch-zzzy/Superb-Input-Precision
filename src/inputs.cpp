@@ -488,7 +488,7 @@ static void processInputs(float dt, bool processEntireQueue) {
 
 	bool isDual = playLayer->m_gameState.m_isDualMode;
 
-	// if at least one player is a wave, every input this tick is split (see split_tick.cpp),
+	// if at least one player is a wave, every input this tick is split (see player_tick.cpp),
 	// otherwise every input goes through the velocity/displacement adjustments below
 	bool splitThisTick = isSplittableWave(playLayer->m_player1) || (isDual && isSplittableWave(playLayer->m_player2));
 
@@ -519,7 +519,7 @@ static void processInputs(float dt, bool processEntireQueue) {
 		double ratio = quantizeRatio(std::clamp(rawRatio, 0.0, 1.0), inputSamplesPerTick);
 
 		if (splitThisTick && ratio > 0.0) {
-			// this is processed in SIPlayerObject::update in split_tick.cpp
+			// this is processed in SIPlayerObject::update in player_tick.cpp
 			s_pendingSplitInputs.push_back({input, ratio});
 			continue;
 		}

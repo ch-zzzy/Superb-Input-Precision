@@ -48,9 +48,9 @@ void SIPlayerObject::update(float dt) {
 	PlayLayer* playLayer = PlayLayer::get();
 	if (s_pendingSplitInputs.empty() || !playLayer) {
 		GET_PLAYER_FIELD(this, m_didSplit) = false;
-		processPlayerTick(dt); // full tick, with adjustments
+		updateWithAdjustments(dt); // full tick, with adjustments
 
-		GET_PLAYER_FIELD(this, m_yDispAdjustment) = 0.0; // processPlayerTick never clears this when dead or locked
+		GET_PLAYER_FIELD(this, m_yDispAdjustment) = 0.0; // updateWithAdjustments never clears this when dead or locked
 		return;
 	}
 

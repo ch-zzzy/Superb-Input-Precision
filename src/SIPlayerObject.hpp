@@ -23,7 +23,7 @@ class $modify(SIPlayerObject, PlayerObject) {
 	void update(float dt);
 	void updateRotation(float dt);
 	void setYVelocity(double velocity, int type);
-	void processPlayerTick(float dt);
+	void updateWithAdjustments(float dt);
 };
 
 namespace subtickinputs::fields {
