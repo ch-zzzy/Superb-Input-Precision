@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "../include/InputQueue.hpp"
+#include "Physics.hpp"
 #include "SIPlayerObject.hpp"
 #include "SubtickInputs.hpp"
 
@@ -246,131 +247,6 @@ class $modify(PlayerObject) {
 	}
 };
 
-namespace {
-	// recreation of the y movement from PlayerObject::update, updateJump and setYVelocity
-	struct Physics {
-		// emulates the rounding from setYVelocity
-		static double roundVelocity(double value) {
-			if (config::velocityUnroundingEnabled) {
-				return value;
-			} else {
-				int integerPart = static_cast<int>(value);
-				return std::round((value - integerPart) * 1000.0) / 1000.0 + integerPart;
-			}
-		}
-
-		// the gravity from PlayerObject::updateJump
-		static float getRawDeltaVel(PlayerObject* player, float scaledDt) {
-			if (player->m_isDart) return 0.0f;
-
-			if (player->m_isRobot && player->m_isRising && player->m_jumpBuffered && !player->m_touchedPad &&
-				player->m_accelerationOrSpeed < 1.5f) {
-				return 0.0f;
-			}
-
-			bool jumpBuffered = player->m_jumpBuffered;
-			bool fallingBugged = player->playerIsFallingBugged();
-			bool isMini = player->m_vehicleSize != 1.0f;
-
-			float rawBaseGravity = player->isInBasicMode() ? static_cast<float>(player->m_gravity) : 0.958199f;
-			float baseGravity = rawBaseGravity * player->m_gravityMod;
-			float sizeFactor = isMini ? (player->isFlying() ? 0.85f : 0.8f) : 1.0f;
-
-			float gravPerTick;
-
-			if (player->m_isShip) {
-				bool isFalling = player->playerIsFalling(0.0f);
-				bool forceNegative = player->m_isAccelerating ? isFalling : jumpBuffered;
-
-				float shipYVelFactor = 0.8f;
-				if (forceNegative) shipYVelFactor = -1.0f;
-				if (!jumpBuffered && !fallingBugged) shipYVelFactor = 1.2f;
-
-				if (player->m_isPlatformer) baseGravity *= 0.8f;
-
-				float effectiveBaseGrav = shipYVelFactor >= 0.0f ? baseGravity : rawBaseGravity;
-				float gravCoeff = (jumpBuffered && fallingBugged) ? 0.5f : 0.4f;
-
-				gravPerTick = scaledDt * effectiveBaseGrav * shipYVelFactor * gravCoeff / sizeFactor;
-			} else if (player->m_isBird) {
-				float ufoYVelFactor = fallingBugged ? 0.8f : 1.2f;
-				gravPerTick = scaledDt * baseGravity * ufoYVelFactor * 0.5f / sizeFactor;
-			} else if (player->m_isSwing) {
-				float swingSizeFactor = isMini ? 0.6f : 0.4f;
-				gravPerTick = scaledDt * baseGravity * swingSizeFactor;
-			} else {
-				float gravCoeff = 1.0f;
-				if (player->m_isBall || player->m_isSpider)
-					gravCoeff = 0.6f;
-				else if (player->m_isRobot)
-					gravCoeff = 0.9f;
-
-				gravPerTick = scaledDt * baseGravity * gravCoeff;
-			}
-
-			return player->flipMod() * gravPerTick;
-		}
-
-		// the y velocity added by force blocks in PlayerObject::update
-		static double getStateForceDelta(PlayerObject* player, float scaledDt) {
-			if (player->m_stateForce <= 0) return 0.0;
-
-			float modeForceScale = 1.0f;
-			if (player->m_isShip) {
-				modeForceScale = 0.47f;
-			} else if (player->m_isBird) {
-				modeForceScale = 0.58f;
-			} else if (player->m_isSwing) {
-				modeForceScale = 0.4f;
-			} else if (player->m_isBall || player->m_isSpider) {
-				modeForceScale = 0.6f;
-			} else if (player->m_isRobot) {
-				modeForceScale = 0.9f;
-			}
-
-			if (player->m_vehicleSize != 1.0f) {
-				if (player->m_isShip) {
-					modeForceScale = 0.5875f;
-				} else if (player->m_isBird) {
-					modeForceScale = 0.72499996f;
-				} else if (player->m_isSwing) {
-					modeForceScale = 0.61538464f;
-				}
-			}
-
-			return static_cast<double>(scaledDt * player->m_stateForceVector.y * modeForceScale);
-		}
-
-		// the y displacement PlayerObject::update would apply this tick, given the player's current state
-		// does NOT account for like collisions and stuff as those happen after PlayerObject::update
-		static double getYDisplacement(PlayerObject* player, float scaledDt, float physicsDt) {
-			if (player->m_isDead || player->m_isLocked) return 0.0;
-
-			double xOffset = player->getCurrentXVelocity() * physicsDt;
-
-			if (player->m_isDashing) {
-				double dashStep = player->m_isPlatformer ? scaledDt : xOffset;
-				return player->m_dashY * dashStep;
-			}
-
-			if (player->m_isDart) {
-				int bufferMod = player->m_jumpBuffered ? 1 : -1;
-				double yOffset = std::abs(xOffset) * player->flipMod() * bufferMod;
-				return player->m_vehicleSize != 1.0f ? yOffset * 2.0 : yOffset;
-			}
-
-			double yVel = roundVelocity(player->m_yVelocity - getRawDeltaVel(player, scaledDt));
-			yVel = roundVelocity(yVel + getStateForceDelta(player, scaledDt));
-			return yVel * scaledDt;
-		}
-
-		// the position along the axis that update applies the y displacement to
-		static float getMovementAxisPos(PlayerObject* player) {
-			return player->m_isSideways ? player->getPositionX() : player->getPositionY();
-		}
-	};
-} // namespace
-
 static double quantizeRatio(double ratio, double inputSamplesPerTick) {
 	if (config::instantInputsEnabled) return ratio;
 	if (inputSamplesPerTick <= 1.0) return 0.0;
@@ -421,10 +297,10 @@ namespace {
 
 		void advanceToInput(double ratio) {
 			m_preVel = m_player->m_yVelocity;
-			m_preDisp = Physics::getYDisplacement(m_player, m_scaledDt, m_physicsDt);
-			m_prePos = Physics::getMovementAxisPos(m_player);
+			m_preDisp = physics::getYDisplacement(m_player, m_scaledDt, m_physicsDt);
+			m_prePos = physics::getMovementAxisPos(m_player);
 
-			m_accurateVel -= Physics::getRawDeltaVel(m_player, m_scaledDt * (ratio - m_lastRatio));
+			m_accurateVel -= physics::getRawDeltaVel(m_player, m_scaledDt * (ratio - m_lastRatio));
 			m_lastRatio = ratio;
 		}
 
@@ -434,10 +310,10 @@ namespace {
 			if (!GET_PLAYER_FIELD(m_player, m_updateJumpCalled)) m_player->updateJump(0.0f);
 
 			double postVel = m_player->m_yVelocity;
-			double postDisp = Physics::getYDisplacement(m_player, m_scaledDt, m_physicsDt);
+			double postDisp = physics::getYDisplacement(m_player, m_scaledDt, m_physicsDt);
 
 			// a teleport overwrites the position, so the movement from before the input doesn't count
-			bool teleported = Physics::getMovementAxisPos(m_player) != m_prePos;
+			bool teleported = physics::getMovementAxisPos(m_player) != m_prePos;
 			double preDisp = teleported ? 0.0 : m_preDisp;
 
 			// both pre and postDisp represent displacement over a full tick, before and after applying the input
@@ -459,18 +335,18 @@ namespace {
 		void computeAdjustments() {
 			GET_PLAYER_FIELD(m_player, m_yDispAdjustment) = m_adjustedYDisp;
 
-			m_accurateVel -= Physics::getRawDeltaVel(m_player, m_scaledDt * (1.0 - m_lastRatio));
+			m_accurateVel -= physics::getRawDeltaVel(m_player, m_scaledDt * (1.0 - m_lastRatio));
 			double predictedVanillaVel =
-				Physics::roundVelocity(m_player->m_yVelocity - Physics::getRawDeltaVel(m_player, m_scaledDt));
+				physics::roundVelocity(m_player->m_yVelocity - physics::getRawDeltaVel(m_player, m_scaledDt));
 
 			double& yVelAdjustment = GET_PLAYER_FIELD(m_player, m_yVelAdjustment);
-			yVelAdjustment = Physics::roundVelocity(m_accurateVel) - predictedVanillaVel;
+			yVelAdjustment = physics::roundVelocity(m_accurateVel) - predictedVanillaVel;
 			GET_PLAYER_FIELD(m_player, m_predictedYVel) = predictedVanillaVel;
 
 			bool logDebug = config::debugModeEnabled && yVelAdjustment != 0.0;
 			if (logDebug) {
 				log::debug("predicted vanilla velocity: {}", predictedVanillaVel);
-				log::debug("accurate velocity: {}", Physics::roundVelocity(m_accurateVel));
+				log::debug("accurate velocity: {}", physics::roundVelocity(m_accurateVel));
 				log::debug("m_yVelAdjustment: {}", yVelAdjustment);
 			}
 		}
