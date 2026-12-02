@@ -6,7 +6,6 @@
 #include "SubtickInputs.hpp"
 
 using namespace subtickinputs;
-using namespace subtickinputs::fields;
 
 // on ticks where any player is a wave, inputs are split like cbf instead of adjusted (decided in inputs.cpp)
 
@@ -32,25 +31,25 @@ void SIPlayerObject::update(float dt) {
 	}
 
 	// true if player 2 already had its split from player 1's update this tick
-	bool& alreadyUpdated = GET_PLAYER_FIELD(this, m_skipNextUpdate);
+	bool& alreadyUpdated = m_fields->m_skipNextUpdate;
 	if (alreadyUpdated) {
 		alreadyUpdated = false;
 		return;
 	}
 
 	if (useVanilla()) {
-		GET_PLAYER_FIELD(this, m_didSplit) = false;
-		GET_PLAYER_FIELD(this, m_yDispAdjustment) = 0.0;
+		m_fields->m_didSplit = false;
+		m_fields->m_yDispAdjustment = 0.0;
 		PlayerObject::update(dt); // completely vanilla, full dt, full tick
 		return;
 	}
 
 	PlayLayer* playLayer = PlayLayer::get();
 	if (s_pendingSplitInputs.empty() || !playLayer) {
-		GET_PLAYER_FIELD(this, m_didSplit) = false;
+		m_fields->m_didSplit = false;
 		updateWithAdjustments(dt); // full tick, with adjustments
 
-		GET_PLAYER_FIELD(this, m_yDispAdjustment) = 0.0; // updateWithAdjustments never clears this when dead or locked
+		m_fields->m_yDispAdjustment = 0.0; // updateWithAdjustments never clears this when dead or locked
 		return;
 	}
 
@@ -62,7 +61,7 @@ void SIPlayerObject::update(float dt) {
 	bool splitOtherPlayer = player2 && isPlayer1() && isDual;
 	if (splitOtherPlayer) {
 		splitPlayers.push_back({player2, player2->getPosition(), player2->m_isOnGround});
-		GET_PLAYER_FIELD(player2, m_skipNextUpdate) = true;
+		static_cast<SIPlayerObject*>(player2)->m_fields->m_skipNextUpdate = true;
 	}
 
 	splitTick(playLayer, splitPlayers, dt); // start the tick split
@@ -117,26 +116,27 @@ static void splitTick(PlayLayer* playLayer, std::vector<SplitPlayer>& splitPlaye
 	float remainingDelta = static_cast<float>((1.0 - lastRatio) * dt);
 	for (auto& splitPlayer : splitPlayers) {
 		PlayerObject* player = splitPlayer.m_player;
+		auto& playerFields = static_cast<SIPlayerObject*>(player)->m_fields;
 
 		// split ticks don't apply displacement adjustments, and they're only meant for the current tick
-		GET_PLAYER_FIELD(player, m_yDispAdjustment) = 0.0;
+		playerFields->m_yDispAdjustment = 0.0;
 
 		if (player->isPlayer2() && !playLayer->m_gameState.m_isDualMode) {
-			GET_PLAYER_FIELD(player, m_skipNextUpdate) = false;
+			playerFields->m_skipNextUpdate = false;
 			continue;
 		}
 
 		player->update(remainingDelta);
 		splitPlayer.m_totalYStep += player->m_diagonalYStep;
 
-		GET_PLAYER_FIELD(player, m_remainingRotationDelta) = remainingDelta;
-		GET_PLAYER_FIELD(player, m_tickStartPosition) = splitPlayer.m_tickStartPosition;
+		playerFields->m_remainingRotationDelta = remainingDelta;
+		playerFields->m_tickStartPosition = splitPlayer.m_tickStartPosition;
 
 		// each update() call overwrote m_diagonalYStep with only its own segment's y movement
 		// but gd expects it to be the whole tick's y movement
 		player->m_diagonalYStep = splitPlayer.m_totalYStep;
 
-		GET_PLAYER_FIELD(player, m_didSplit) = true;
+		playerFields->m_didSplit = true;
 	}
 
 	s_isSplitting = false;
@@ -148,7 +148,7 @@ void SIPlayerObject::updateRotation(float dt) {
 		return;
 	}
 
-	bool& didSplit = GET_PLAYER_FIELD(this, m_didSplit);
+	bool& didSplit = m_fields->m_didSplit;
 
 	if (!didSplit) {
 		PlayerObject::updateRotation(dt);
@@ -157,9 +157,9 @@ void SIPlayerObject::updateRotation(float dt) {
 
 	didSplit = false;
 
-	PlayerObject::updateRotation(GET_PLAYER_FIELD(this, m_remainingRotationDelta));
+	PlayerObject::updateRotation(m_fields->m_remainingRotationDelta);
 
 	// gd reads (position - m_lastPosition) next tick as how far the player moved, so it has to cover the whole tick
 	// it's restored here and not at the end of the split since checkCollisions uses the last segment's value first
-	m_lastPosition = GET_PLAYER_FIELD(this, m_tickStartPosition);
+	m_lastPosition = m_fields->m_tickStartPosition;
 }

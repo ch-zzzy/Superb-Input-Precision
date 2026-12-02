@@ -2,7 +2,6 @@
 
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
-#include <Geode/modify/PlayerObject.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -17,7 +16,6 @@
 #include "SubtickInputs.hpp"
 
 using namespace subtickinputs;
-using namespace subtickinputs::fields;
 
 namespace {
 	// what vanilla used for this frame, captured when getModifiedDelta runs
@@ -232,20 +230,19 @@ class $modify(PlayLayer) {
 		for (PlayerObject* player : {this->m_player1, this->m_player2}) {
 			if (!player) continue;
 
-			GET_PLAYER_FIELD(player, m_yVelAdjustment) = 0.0;
-			GET_PLAYER_FIELD(player, m_yDispAdjustment) = 0.0;
-			GET_PLAYER_FIELD(player, m_skipNextUpdate) = false;
-			GET_PLAYER_FIELD(player, m_didSplit) = false;
+			auto& playerFields = static_cast<SIPlayerObject*>(player)->m_fields;
+			playerFields->m_yVelAdjustment = 0.0;
+			playerFields->m_yDispAdjustment = 0.0;
+			playerFields->m_skipNextUpdate = false;
+			playerFields->m_didSplit = false;
 		}
 	}
 };
 
-class $modify(PlayerObject) {
-	void updateJump(float dt) {
-		GET_PLAYER_FIELD(static_cast<PlayerObject*>(this), m_updateJumpCalled) = true;
-		PlayerObject::updateJump(dt);
-	}
-};
+void SIPlayerObject::updateJump(float dt) {
+	m_fields->m_updateJumpCalled = true;
+	PlayerObject::updateJump(dt);
+}
 
 static double quantizeRatio(double ratio, double inputSamplesPerTick) {
 	if (config::instantInputsEnabled) return ratio;
@@ -257,6 +254,7 @@ namespace {
 	// everything processInputs tracks for one player over one tick
 	struct PlayerTickState {
 		PlayerObject* m_player;
+		SIPlayerObject::Fields* m_playerFields;
 		float m_physicsDt; // what PlayerObject::update receives
 		float m_scaledDt;  // what PlayerObject::update passes to updateJump
 
@@ -270,15 +268,18 @@ namespace {
 		float m_prePos = 0.0f;
 
 		PlayerTickState(PlayerObject* player, const TickInfo& tickInfo)
-			: m_player(player), m_physicsDt(tickInfo.m_physicsDt), m_scaledDt(tickInfo.m_physicsDt * 0.9f) {
+			: m_player(player),
+			  m_playerFields(player ? static_cast<SIPlayerObject*>(player)->m_fields.self() : nullptr),
+			  m_physicsDt(tickInfo.m_physicsDt),
+			  m_scaledDt(tickInfo.m_physicsDt * 0.9f) {
 			if (!m_player) return;
 
 			// apply the velocity correction carried over from last tick before anything reads it
 			// unless something else changed the velocity since the prediction was calculated
-			double& yVelAdjustment = GET_PLAYER_FIELD(m_player, m_yVelAdjustment);
+			double& yVelAdjustment = m_playerFields->m_yVelAdjustment;
 			if (yVelAdjustment != 0.0) {
 				constexpr double TOLERANCE = 1e-6;
-				double predictedYVel = GET_PLAYER_FIELD(m_player, m_predictedYVel);
+				double predictedYVel = m_playerFields->m_predictedYVel;
 				double actualYVel = m_player->m_yVelocity;
 
 				bool matchesPrediction = std::abs(actualYVel - predictedYVel) < TOLERANCE;
@@ -307,7 +308,7 @@ namespace {
 		void applyInputResult(double ratio, double rawRatio, double inputSamplesPerTick) {
 			// vanilla explicitly does updateJump(0) but only for certain gamemodes
 			// the checks avoid double calling for those gamemodes
-			if (!GET_PLAYER_FIELD(m_player, m_updateJumpCalled)) m_player->updateJump(0.0f);
+			if (!m_playerFields->m_updateJumpCalled) m_player->updateJump(0.0f);
 
 			double postVel = m_player->m_yVelocity;
 			double postDisp = physics::getYDisplacement(m_player, m_scaledDt, m_physicsDt);
@@ -333,15 +334,15 @@ namespace {
 		}
 
 		void computeAdjustments() {
-			GET_PLAYER_FIELD(m_player, m_yDispAdjustment) = m_adjustedYDisp;
+			m_playerFields->m_yDispAdjustment = m_adjustedYDisp;
 
 			m_accurateVel -= physics::getRawDeltaVel(m_player, m_scaledDt * (1.0 - m_lastRatio));
 			double predictedVanillaVel =
 				physics::roundVelocity(m_player->m_yVelocity - physics::getRawDeltaVel(m_player, m_scaledDt));
 
-			double& yVelAdjustment = GET_PLAYER_FIELD(m_player, m_yVelAdjustment);
+			double& yVelAdjustment = m_playerFields->m_yVelAdjustment;
 			yVelAdjustment = physics::roundVelocity(m_accurateVel) - predictedVanillaVel;
-			GET_PLAYER_FIELD(m_player, m_predictedYVel) = predictedVanillaVel;
+			m_playerFields->m_predictedYVel = predictedVanillaVel;
 
 			bool logDebug = config::debugModeEnabled && yVelAdjustment != 0.0;
 			if (logDebug) {
@@ -403,7 +404,7 @@ static void processInputs(float dt, bool processEntireQueue) {
 		for (auto& state : playerStates) {
 			if (state.m_player) {
 				state.advanceToInput(ratio);
-				GET_PLAYER_FIELD(state.m_player, m_updateJumpCalled) = false;
+				state.m_playerFields->m_updateJumpCalled = false;
 			}
 		}
 

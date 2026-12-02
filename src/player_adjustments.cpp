@@ -7,13 +7,12 @@
 #include "SubtickInputs.hpp"
 
 using namespace subtickinputs;
-using namespace subtickinputs::fields;
 
 static std::string getFrameForStreak(ShipStreak type, float time);
 
 // modified rewrite of PlayerObject::update
 // called on every tick that isn't split or vanilla
-// modification at line: 153
+// modification at line: 152
 void SIPlayerObject::updateWithAdjustments(float dt) {
 	auto dtModified = dt * 0.9f;
 
@@ -152,7 +151,7 @@ void SIPlayerObject::updateWithAdjustments(float dt) {
 
 		// m_diagonalYStep = yOffset;
 
-		double& yDispAdjustment = GET_PLAYER_FIELD(this, m_yDispAdjustment);
+		double& yDispAdjustment = m_fields->m_yDispAdjustment;
 		bool logDebug = config::debugModeEnabled && yDispAdjustment != 0.0;
 
 		if (logDebug) {

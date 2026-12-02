@@ -21,16 +21,9 @@ class $modify(SIPlayerObject, PlayerObject) {
 	}
 
 	void update(float dt);
-	void updateRotation(float dt);
+	void updateJump(float dt);
 	void setYVelocity(double velocity, int type);
+	void updateRotation(float dt);
+
 	void updateWithAdjustments(float dt);
 };
-
-namespace subtickinputs::fields {
-
-	// clang-format off
-	#define GET_PLAYER_FIELD(playerObj, fieldName) \
-	(static_cast<SIPlayerObject*>(playerObj)->m_fields->fieldName)
-	// clang-format on
-
-} // namespace subtickinputs::fields
