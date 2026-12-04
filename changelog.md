@@ -3,6 +3,7 @@
 ## v1.0.0-prerelease.4
 
 - velocity corrections now account for speed limits, force blocks, and dashes
+- more accurate ship and ufo velocity corrections in some cases
 
 ## v1.0.0-prerelease.3
 

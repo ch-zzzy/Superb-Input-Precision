@@ -55,6 +55,24 @@ namespace subtickinputs::physics {
 		return !backInRange;
 	}
 
+	// PlayerObject::playerIsFalling, but for the given velocity instead of m_yVelocity
+	static bool isYVelocityFalling(PlayerObject* player, double yVel, float threshold) {
+		return yVel * player->flipMod() < threshold;
+	}
+
+	// PlayerObject::playerIsFallingBugged, but for the given velocity instead of m_yVelocity
+	static bool isYVelocityFallingBugged(PlayerObject* player, double yVel) {
+		if (player->m_isSideways || player->m_isPlatformer || player->m_isSwing || player->m_fixGravityBug) {
+			return isYVelocityFalling(player, yVel, static_cast<float>(player->m_gravity + player->m_gravity));
+		}
+
+		// legacy version, this was the "playerIsFalling" of pre-2.2
+		if (player->m_isUpsideDown) return yVel > player->m_gravity + player->m_gravity;
+
+		float signedGravity = static_cast<float>(player->m_unkA99 ? -player->m_gravity : player->m_gravity);
+		return yVel < signedGravity + signedGravity;
+	}
+
 	// the gravity from PlayerObject::updateJump, yVel is the velocity updateJump starts with
 	static float getGravityDelta(PlayerObject* player, double yVel, float scaledDt) {
 		if (player->m_isDart) return 0.0f;
@@ -65,7 +83,7 @@ namespace subtickinputs::physics {
 		}
 
 		bool jumpBuffered = player->m_jumpBuffered;
-		bool fallingBugged = player->playerIsFallingBugged();
+		bool fallingBugged = isYVelocityFallingBugged(player, yVel);
 		bool isMini = player->m_vehicleSize != 1.0f;
 
 		float rawBaseGravity = player->isInBasicMode() ? static_cast<float>(player->m_gravity) : 0.958199f;
@@ -75,7 +93,7 @@ namespace subtickinputs::physics {
 		float gravPerTick;
 
 		if (player->m_isShip) {
-			bool isFalling = player->playerIsFalling(0.0f);
+			bool isFalling = isYVelocityFalling(player, yVel, 0.0f);
 			bool forceNegative = isYVelocityUncapped(player, yVel) ? isFalling : jumpBuffered;
 
 			float shipYVelFactor = 0.8f;
