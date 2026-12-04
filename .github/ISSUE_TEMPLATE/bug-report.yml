@@ -28,8 +28,10 @@ body:
   - type: dropdown
     id: cbf
     attributes:
-      label: Does it happen with syzzi's CBF?
-      options: ["Yes", "No", "Haven't tested"]
+      label: Does the same bug happen when using syzzi's CBF instead of SIP?
+      options: ["Yes", "No", "Haven't tested", "Not applicable"]
+    validations:
+      required: true
 
   - type: textarea
     id: bug-description

@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.0-prerelease.4
+
+- velocity corrections now account for speed limits, force blocks, and dashes
+
 ## v1.0.0-prerelease.3
 
 - fixed the position correction using normal gravity instead of the dash when clicking a dash orb

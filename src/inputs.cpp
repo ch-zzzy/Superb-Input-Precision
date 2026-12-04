@@ -301,7 +301,8 @@ namespace {
 			m_preDisp = physics::getYDisplacement(m_player, m_scaledDt, m_physicsDt);
 			m_prePos = physics::getMovementAxisPos(m_player);
 
-			m_accurateVel -= physics::getRawDeltaVel(m_player, m_scaledDt * (ratio - m_lastRatio));
+			m_accurateVel =
+				physics::advanceYVelocity(m_player, m_accurateVel, m_scaledDt * (ratio - m_lastRatio), true);
 			m_lastRatio = ratio;
 		}
 
@@ -336,9 +337,8 @@ namespace {
 		void computeAdjustments() {
 			m_playerFields->m_yDispAdjustment = m_adjustedYDisp;
 
-			m_accurateVel -= physics::getRawDeltaVel(m_player, m_scaledDt * (1.0 - m_lastRatio));
-			double predictedVanillaVel =
-				physics::roundVelocity(m_player->m_yVelocity - physics::getRawDeltaVel(m_player, m_scaledDt));
+			m_accurateVel = physics::advanceYVelocity(m_player, m_accurateVel, m_scaledDt * (1.0 - m_lastRatio), true);
+			double predictedVanillaVel = physics::advanceYVelocity(m_player, m_player->m_yVelocity, m_scaledDt, false);
 
 			double& yVelAdjustment = m_playerFields->m_yVelAdjustment;
 			yVelAdjustment = physics::roundVelocity(m_accurateVel) - predictedVanillaVel;

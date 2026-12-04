@@ -1,5 +1,6 @@
 #include "Physics.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include "SubtickInputs.hpp"
@@ -38,16 +39,24 @@ namespace subtickinputs::physics {
 		return static_cast<double>(scaledDt * player->m_stateForceVector.y * modeForceScale);
 	}
 
-	double roundVelocity(double value) {
-		if (config::velocityUnroundingEnabled) {
-			return value;
-		} else {
-			int integerPart = static_cast<int>(value);
-			return std::round((value - integerPart) * 1000.0) / 1000.0 + integerPart;
-		}
+	// orbs and pads like red and black uncap the speed (m_isAccelerating) until it's back in range
+	// which updateJump checks at its start, before gravity
+	// the flag alone only gives info about what is currently in m_yVelocity
+	static bool isYVelocityUncapped(PlayerObject* player, double yVel) {
+		if (!player->m_isAccelerating) return false;
+
+		float sizeScale = player->m_vehicleSize != 1.0f ? 0.85f : 1.0f;
+		double riseLimit = 8.0f / sizeScale;
+		double fallLimit = -6.4f / sizeScale;
+
+		double uprightYVel = yVel * player->flipMod();
+		bool backInRange = uprightYVel > fallLimit && uprightYVel < riseLimit;
+
+		return !backInRange;
 	}
 
-	float getRawDeltaVel(PlayerObject* player, float scaledDt) {
+	// the gravity from PlayerObject::updateJump, yVel is the velocity updateJump starts with
+	static float getGravityDelta(PlayerObject* player, double yVel, float scaledDt) {
 		if (player->m_isDart) return 0.0f;
 
 		if (player->m_isRobot && player->m_isRising && player->m_jumpBuffered && !player->m_touchedPad &&
@@ -67,7 +76,7 @@ namespace subtickinputs::physics {
 
 		if (player->m_isShip) {
 			bool isFalling = player->playerIsFalling(0.0f);
-			bool forceNegative = player->m_isAccelerating ? isFalling : jumpBuffered;
+			bool forceNegative = isYVelocityUncapped(player, yVel) ? isFalling : jumpBuffered;
 
 			float shipYVelFactor = 0.8f;
 			if (forceNegative) shipYVelFactor = -1.0f;
@@ -98,6 +107,59 @@ namespace subtickinputs::physics {
 		return player->flipMod() * gravPerTick;
 	}
 
+	// the speed caps updateJump applies right after gravity
+	// vanilla mirrors each cap when upside down, done here by capping the velocity as if it were upright
+	static double applyYVelocityCaps(PlayerObject* player, double preGravityYVel, double yVel) {
+		int flipMod = player->flipMod();
+		double uprightYVel = yVel * flipMod;
+
+		if (!player->isFlying()) {
+			// the jump branch (m_isRising) has no cap, only falling does
+			if (player->m_isRising) return yVel;
+			return std::max(uprightYVel, -15.0) * flipMod;
+		}
+
+		// gd checks if the velocity *before gravity* is already uncapped
+		if (player->m_isDart || isYVelocityUncapped(player, preGravityYVel)) return yVel;
+
+		float sizeScale = (player->m_vehicleSize != 1.0f && !player->m_isSwing) ? 0.85f : 1.0f;
+		float modeScale = player->m_isSwing ? 1.0f : 0.8f;
+
+		double fallCap = modeScale * -8.0f / sizeScale;
+		double riseCap = 8.0f / sizeScale;
+		return std::clamp(uprightYVel, fallCap, riseCap) * flipMod;
+	}
+
+	double roundVelocity(double value) {
+		if (config::velocityUnroundingEnabled) {
+			return value;
+		} else {
+			int integerPart = static_cast<int>(value);
+			return std::round((value - integerPart) * 1000.0) / 1000.0 + integerPart;
+		}
+	}
+
+	double advanceYVelocity(PlayerObject* player, double yVel, float scaledDt, bool isSubtickVelocity) {
+		if (player->m_isDead || player->m_isLocked) return yVel;
+
+		// clang-format off
+		auto roundIfNeeded = [isSubtickVelocity](double value) {
+			return isSubtickVelocity ? value : roundVelocity(value);
+		};
+		// clang-format on
+
+		double preGravityYVel = yVel;
+		yVel = roundIfNeeded(yVel - getGravityDelta(player, preGravityYVel, scaledDt));
+		yVel = roundIfNeeded(applyYVelocityCaps(player, preGravityYVel, yVel));
+		yVel = roundIfNeeded(yVel + getStateForceDelta(player, scaledDt));
+
+		// vanilla zeroes velocity in every tick spent dashing, so no time passing (scaledDt == 0) means nothing zeroed
+		// this also keeps compatibility with like dash swift clicks
+		if (player->m_isDashing && scaledDt > 0.0f) yVel = 0.0;
+
+		return yVel;
+	}
+
 	double getYDisplacement(PlayerObject* player, float scaledDt, float physicsDt) {
 		if (player->m_isDead || player->m_isLocked) return 0.0;
 
@@ -114,9 +176,7 @@ namespace subtickinputs::physics {
 			return player->m_vehicleSize != 1.0f ? yOffset * 2.0 : yOffset;
 		}
 
-		double yVel = roundVelocity(player->m_yVelocity - getRawDeltaVel(player, scaledDt));
-		yVel = roundVelocity(yVel + getStateForceDelta(player, scaledDt));
-		return yVel * scaledDt;
+		return advanceYVelocity(player, player->m_yVelocity, scaledDt, false) * scaledDt;
 	}
 
 	float getMovementAxisPos(PlayerObject* player) {
