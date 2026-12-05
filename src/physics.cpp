@@ -7,37 +7,70 @@
 
 using namespace subtickinputs;
 
+// atp i might as well make a new PlayerObject 🫩
 namespace subtickinputs::physics {
 
-	// the y velocity added by force blocks in PlayerObject::update
-	static double getStateForceDelta(PlayerObject* player, float scaledDt) {
-		if (player->m_stateForce <= 0) return 0.0;
+	// recreations of vanilla functions, for a given velocity
 
-		float modeForceScale = 1.0f;
-		if (player->m_isShip) {
-			modeForceScale = 0.47f;
-		} else if (player->m_isBird) {
-			modeForceScale = 0.58f;
-		} else if (player->m_isSwing) {
-			modeForceScale = 0.4f;
-		} else if (player->m_isBall || player->m_isSpider) {
-			modeForceScale = 0.6f;
-		} else if (player->m_isRobot) {
-			modeForceScale = 0.9f;
+	// PlayerObject::setYVelocity
+	double roundVelocity(double value) {
+		if (config::velocityUnroundingEnabled) {
+			return value;
 		}
 
-		if (player->m_vehicleSize != 1.0f) {
-			if (player->m_isShip) {
-				modeForceScale = 0.5875f;
-			} else if (player->m_isBird) {
-				modeForceScale = 0.72499996f;
-			} else if (player->m_isSwing) {
-				modeForceScale = 0.61538464f;
+		int integerPart = static_cast<int>(value);
+		return (std::round((value - integerPart) * 1000.0) / 1000.0) + integerPart;
+	}
+
+	// PlayerObject::playerIsFalling
+	static bool isYVelocityFalling(PlayerObject* player, double yVel, float threshold) {
+		return yVel * player->flipMod() < threshold;
+	}
+
+	// PlayerObject::playerIsFallingBugged
+	static bool isYVelocityFallingBugged(PlayerObject* player, double yVel) {
+		if (player->m_isSideways || player->m_isPlatformer || player->m_isSwing || player->m_fixGravityBug) {
+			return isYVelocityFalling(player, yVel, static_cast<float>(player->m_gravity + player->m_gravity));
+		}
+
+		// legacy version, this was the "playerIsFalling" of pre-2.2
+		if (player->m_isUpsideDown) return yVel > player->m_gravity + player->m_gravity;
+
+		float signedGravity = static_cast<float>(player->m_unkA99 ? -player->m_gravity : player->m_gravity);
+		return yVel < signedGravity + signedGravity;
+	}
+
+	// PlayerObject::redirectPlayerForce
+	double getRedirectedYVelocity(
+		PlayerObject* player, double yVel, float rotation, float modifier, float minimum, float maximum) {
+		float xVelFloat = static_cast<float>(player->m_platformerXVelocity);
+		float yVelFloat = static_cast<float>(yVel);
+		CCPoint force(xVelFloat, yVelFloat);
+
+		float radians = rotation * 0.017453292f;
+		float turn = GJBaseGameLayer::convertToClosestDirection(radians - std::atan2(force.y, force.x), 3.1415927f);
+		if (turn != 0.0f) {
+			float turnCos = std::cos(turn);
+			float turnSin = std::sin(turn);
+			force = CCPoint((turnCos * force.x) - (turnSin * force.y), (turnCos * force.y) + (turnSin * force.x));
+		}
+		force *= modifier;
+
+		float length = std::sqrt((force.y * force.y) + (force.x * force.x));
+		if (maximum > 0.0f && length > maximum) {
+			force *= maximum / length;
+		} else if (minimum > 0.0f && minimum > length) {
+			if (length != 0.0f) {
+				force *= minimum / length;
+			} else {
+				force = CCPoint(std::cos(radians) * minimum, std::sin(radians) * minimum);
 			}
 		}
 
-		return static_cast<double>(scaledDt * player->m_stateForceVector.y * modeForceScale);
+		return player->m_isSideways ? force.x : force.y;
 	}
+
+	// pieces of PlayerObject::update and updateJump
 
 	// orbs and pads like red and black uncap the speed (m_isAccelerating) until it's back in range
 	// which updateJump checks at its start, before gravity
@@ -55,25 +88,7 @@ namespace subtickinputs::physics {
 		return !backInRange;
 	}
 
-	// PlayerObject::playerIsFalling, but for the given velocity instead of m_yVelocity
-	static bool isYVelocityFalling(PlayerObject* player, double yVel, float threshold) {
-		return yVel * player->flipMod() < threshold;
-	}
-
-	// PlayerObject::playerIsFallingBugged, but for the given velocity instead of m_yVelocity
-	static bool isYVelocityFallingBugged(PlayerObject* player, double yVel) {
-		if (player->m_isSideways || player->m_isPlatformer || player->m_isSwing || player->m_fixGravityBug) {
-			return isYVelocityFalling(player, yVel, static_cast<float>(player->m_gravity + player->m_gravity));
-		}
-
-		// legacy version, this was the "playerIsFalling" of pre-2.2
-		if (player->m_isUpsideDown) return yVel > player->m_gravity + player->m_gravity;
-
-		float signedGravity = static_cast<float>(player->m_unkA99 ? -player->m_gravity : player->m_gravity);
-		return yVel < signedGravity + signedGravity;
-	}
-
-	// the gravity from PlayerObject::updateJump, yVel is the velocity updateJump starts with
+	// the gravity from updateJump, yVel is the velocity updateJump starts with
 	static float getGravityDelta(PlayerObject* player, double yVel, float scaledDt) {
 		if (player->m_isDart) return 0.0f;
 
@@ -88,7 +103,8 @@ namespace subtickinputs::physics {
 
 		float rawBaseGravity = player->isInBasicMode() ? static_cast<float>(player->m_gravity) : 0.958199f;
 		float baseGravity = rawBaseGravity * player->m_gravityMod;
-		float sizeFactor = isMini ? (player->isFlying() ? 0.85f : 0.8f) : 1.0f;
+		float sizeFactor = 1.0f;
+		if (isMini) sizeFactor = player->isFlying() ? 0.85f : 0.8f;
 
 		float gravPerTick;
 
@@ -148,14 +164,47 @@ namespace subtickinputs::physics {
 		return std::clamp(uprightYVel, fallCap, riseCap) * flipMod;
 	}
 
-	double roundVelocity(double value) {
-		if (config::velocityUnroundingEnabled) {
-			return value;
-		} else {
-			int integerPart = static_cast<int>(value);
-			return std::round((value - integerPart) * 1000.0) / 1000.0 + integerPart;
+	// the y velocity added by force blocks in PlayerObject::update
+	static double getStateForceDelta(PlayerObject* player, float scaledDt) {
+		if (player->m_stateForce <= 0) return 0.0;
+
+		float modeForceScale = 1.0f;
+		if (player->m_isShip) {
+			modeForceScale = 0.47f;
+		} else if (player->m_isBird) {
+			modeForceScale = 0.58f;
+		} else if (player->m_isSwing) {
+			modeForceScale = 0.4f;
+		} else if (player->m_isBall || player->m_isSpider) {
+			modeForceScale = 0.6f;
+		} else if (player->m_isRobot) {
+			modeForceScale = 0.9f;
 		}
+
+		if (player->m_vehicleSize != 1.0f) {
+			if (player->m_isShip) {
+				modeForceScale = 0.5875f;
+			} else if (player->m_isBird) {
+				modeForceScale = 0.72499996f;
+			} else if (player->m_isSwing) {
+				modeForceScale = 0.61538464f;
+			}
+		}
+
+		return static_cast<double>(scaledDt * player->m_stateForceVector.y * modeForceScale);
 	}
+
+	double getSwingJumpYVelocity(double yVel) {
+		return static_cast<float>(yVel) * 0.8f;
+	}
+
+	double getUfoJumpYVelocity(PlayerObject* player, double yVel) {
+		float jumpSpeed = player->m_vehicleSize != 1.0f ? 8.0f * 0.85f : 7.0f;
+		int flipMod = player->flipMod();
+		return yVel * flipMod < jumpSpeed ? static_cast<double>(jumpSpeed * flipMod) : yVel;
+	}
+
+	// sip helpers
 
 	double advanceYVelocity(PlayerObject* player, double yVel, float scaledDt, bool isSubtickVelocity) {
 		if (player->m_isDead || player->m_isLocked) return yVel;

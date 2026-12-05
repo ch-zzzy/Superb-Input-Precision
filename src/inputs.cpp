@@ -45,7 +45,7 @@ namespace {
 		}
 
 		double getTimestampFromRatio(double ratio) const {
-			return m_start + ratio * getDuration();
+			return m_start + (ratio * getDuration());
 		}
 	};
 
@@ -132,7 +132,7 @@ namespace {
 
 			double frameSpan = frameInfo.m_realEnd - frameInfo.m_realStart;
 			double tickDuration = (frameSpan > 0.0 && tickCount.has_value()) ? frameSpan / *tickCount : realDt;
-			double tickStart = frameInfo.m_realStart + frameInfo.m_tickIndex * tickDuration;
+			double tickStart = frameInfo.m_realStart + (frameInfo.m_tickIndex * tickDuration);
 
 			return {
 				.m_realDt = realDt,
@@ -239,11 +239,6 @@ class $modify(PlayLayer) {
 	}
 };
 
-void SIPlayerObject::updateJump(float dt) {
-	m_fields->m_updateJumpCalled = true;
-	PlayerObject::updateJump(dt);
-}
-
 static double quantizeRatio(double ratio, double inputSamplesPerTick) {
 	if (config::instantInputsEnabled) return ratio;
 	if (inputSamplesPerTick <= 1.0) return 0.0;
@@ -304,6 +299,8 @@ namespace {
 			m_accurateVel =
 				physics::advanceYVelocity(m_player, m_accurateVel, m_scaledDt * (ratio - m_lastRatio), true);
 			m_lastRatio = ratio;
+
+			static_cast<SIPlayerObject*>(m_player)->beginTrackingYVel(m_accurateVel);
 		}
 
 		void applyInputResult(double ratio, double rawRatio, double inputSamplesPerTick) {
@@ -321,7 +318,7 @@ namespace {
 			// both pre and postDisp represent displacement over a full tick, before and after applying the input
 			m_adjustedYDisp += ratio * (preDisp - postDisp);
 
-			if (postVel != m_preVel) m_accurateVel = postVel;
+			m_accurateVel = static_cast<SIPlayerObject*>(m_player)->endTrackingYVel();
 
 			if (config::debugModeEnabled) {
 				int playerNumber = m_player->isPlayer1() ? 1 : 2;

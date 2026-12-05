@@ -2,13 +2,26 @@
 
 #include "SubtickInputs.hpp"
 
-// recreation of the y movement from PlayerObject::update, updateJump and setYVelocity
+// recreations of parts of PlayerObject's y physics that take the velocity to work on
+// so they can run on subtick velocities without modifying said PlayerObject
+
+// also some sip helpers built on them
 namespace subtickinputs::physics {
 
-	// emulates the rounding from setYVelocity
+	// the rounding from setYVelocity
 	double roundVelocity(double value);
 
-	// the y velocity after scaledDt worth (could be a fraction of a tick) of what PlayerObject::update does,
+	// the yvel redirectPlayerForce sets
+	double getRedirectedYVelocity(
+		PlayerObject* player, double yVel, float rotation, float modifier, float minimum, float maximum);
+
+	// the yvel updateJump sets for a swing click, given the yvel from before the click
+	double getSwingJumpYVelocity(double yVel);
+
+	// the yvel updateJump sets for a ufo click, given the yvel from before the click
+	double getUfoJumpYVelocity(PlayerObject* player, double yVel);
+
+	// the yvel after scaledDt worth (could be a fraction of a tick) of what PlayerObject::update does,
 	// given the player's current state
 	// subtick velocities are never rounded, regardless of velocity unrounding settings
 	double advanceYVelocity(PlayerObject* player, double yVel, float scaledDt, bool isSubtickVelocity);

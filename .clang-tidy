@@ -3,12 +3,19 @@ Checks: >
   clang-analyzer-*,
   bugprone-*,
   performance-*,
+  readability-*,
   misc-include-cleaner,
   misc-unused-using-decls,
   -bugprone-derived-method-shadowing-base-method,
   -bugprone-easily-swappable-parameters,
   -bugprone-narrowing-conversions,
-  -performance-no-int-to-ptr
+  -performance-no-int-to-ptr,
+  -readability-braces-around-statements,
+  -readability-function-cognitive-complexity,
+  -readability-identifier-length,
+  -readability-implicit-bool-conversion,
+  -readability-magic-numbers,
+  -readability-uppercase-literal-suffix
 
 WarningsAsErrors: ''
 
@@ -18,3 +25,4 @@ FormatStyle: file
 
 CheckOptions:
   misc-include-cleaner.IgnoreHeaders: 'Geode[/\\].*;cocos2d[/\\].*;cocos-ext[/\\].*'
+  
