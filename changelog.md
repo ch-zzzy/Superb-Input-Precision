@@ -4,7 +4,7 @@
 
 - velocity corrections now account for speed limits, force blocks, and dashes
 - more accurate ship and ufo velocity corrections in some cases
-the corrected velocity is no longer lost on swing clicks, ufo clicks, dual mode gravity flips, and teleport orbs with redirect or additive static force
+- the corrected velocity is no longer lost on swing clicks, ufo clicks, dual mode gravity flips, and teleport orbs with redirect or additive static force
 
 ## v1.0.0-prerelease.3
 

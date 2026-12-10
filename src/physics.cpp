@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "SubtickInputs.hpp"
+#include "Config.hpp"
 
 using namespace subtickinputs;
 

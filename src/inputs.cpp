@@ -11,9 +11,11 @@
 #include <vector>
 
 #include "../include/InputQueue.hpp"
+#include "Config.hpp"
 #include "Physics.hpp"
+#include "Prelude.hpp"
 #include "SIPlayerObject.hpp"
-#include "SubtickInputs.hpp"
+#include "SplitTick.hpp"
 
 using namespace subtickinputs;
 
@@ -394,7 +396,7 @@ static void processInputs(float dt, bool processEntireQueue) {
 
 		if (splitThisTick && ratio > 0.0) {
 			// this is processed in SIPlayerObject::update in player_tick.cpp
-			s_pendingSplitInputs.push_back({input, ratio});
+			s_pendingSplitInputs.push_back({.m_command = input, .m_ratio = ratio});
 			continue;
 		}
 
@@ -436,7 +438,7 @@ namespace subtickinputs::api {
 			bool isInThisTick = ratio >= 0.0 && ratio < 1.0;
 			if (isInThisTick) ratio = quantizeRatio(ratio, inputSamplesPerTick);
 
-			result.push_back({input, ratio});
+			result.push_back({.input = input, .ratio = ratio});
 		}
 
 		return Ok(std::move(result));

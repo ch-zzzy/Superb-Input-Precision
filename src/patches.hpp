@@ -6,7 +6,7 @@
 #include <tuple>
 #include <vector>
 
-#include "SubtickInputs.hpp"
+#include "Prelude.hpp"
 
 struct PatchGroup {
 	std::vector<Patch*> appliedPatches;

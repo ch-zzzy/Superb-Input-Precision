@@ -10,17 +10,7 @@ ContinuationIndentWidth: 4
 
 ColumnLimit: 120
 
-BreakBeforeBraces: Custom
-BreakAfterFunctionDefinition: true
-BraceWrapping:
-AfterClass: false
-AfterControlStatement: false
-AfterFunction: false
-AfterNamespace: false
-AfterStruct: false
-AfterUnion: false
-BeforeCatch: false
-BeforeElse: false
+BreakBeforeBraces: Attach
 
 AllowShortFunctionsOnASingleLine: Empty
 AllowShortIfStatementsOnASingleLine: true

@@ -3,8 +3,8 @@
 #include <cmath>
 #include <string>
 
+#include "Config.hpp"
 #include "SIPlayerObject.hpp"
-#include "SubtickInputs.hpp"
 
 using namespace subtickinputs;
 

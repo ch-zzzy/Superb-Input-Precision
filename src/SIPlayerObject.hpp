@@ -2,7 +2,7 @@
 
 #include <Geode/modify/PlayerObject.hpp>
 
-#include "SubtickInputs.hpp"
+#include "Prelude.hpp"
 
 class $modify(SIPlayerObject, PlayerObject) {
 	struct Fields {

@@ -2,8 +2,10 @@
 #include <limits>
 #include <vector>
 
+#include "Config.hpp"
+#include "Prelude.hpp"
 #include "SIPlayerObject.hpp"
-#include "SubtickInputs.hpp"
+#include "SplitTick.hpp"
 
 using namespace subtickinputs;
 
@@ -54,13 +56,22 @@ void SIPlayerObject::update(float dt) {
 	}
 
 	std::vector<SplitPlayer> splitPlayers;
-	splitPlayers.push_back({this, getPosition(), m_isOnGround});
+	splitPlayers.push_back({
+		.m_player = this,
+		.m_tickStartPosition = getPosition(),
+		.m_startedOnGround = m_isOnGround,
+	});
 
 	PlayerObject* player2 = playLayer->m_player2;
 	bool isDual = playLayer->m_gameState.m_isDualMode;
 	bool splitOtherPlayer = player2 && isPlayer1() && isDual;
+
 	if (splitOtherPlayer) {
-		splitPlayers.push_back({player2, player2->getPosition(), player2->m_isOnGround});
+		splitPlayers.push_back({
+			.m_player = player2,
+			.m_tickStartPosition = player2->getPosition(),
+			.m_startedOnGround = player2->m_isOnGround,
+		});
 		static_cast<SIPlayerObject*>(player2)->m_fields->m_skipNextUpdate = true;
 	}
 

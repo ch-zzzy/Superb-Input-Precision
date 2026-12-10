@@ -1,6 +1,8 @@
+#include "Config.hpp"
+
 #include <string>
 
-#include "SubtickInputs.hpp"
+#include "Prelude.hpp" // IWYU pragma: keep
 
 using namespace subtickinputs;
 
@@ -22,7 +24,7 @@ void subtickinputs::config::applyClickSettings(PlayLayer* playLayer) {
 
 	playLayer->m_clickBetweenSteps = false;
 
-	/* 
+	/*
 		vanilla always expects all inputs to be processed on the first tick (aka step)
 		of any given frame when cbs and cos are both disabled
 		enabling cos alone causes the first tick to defer inputs to the second tick of the frame if needed
@@ -46,10 +48,6 @@ $on_mod(Loaded) {
 	settingInit(config::debugModeEnabled, "debug-mode", [](bool val) { config::debugModeEnabled = val; });
 
 	// might remove this someday for compatiblity and just check if velocity unrounding mod is enabled
-	settingInit(config::velocityUnroundingEnabled, "velocity-unrounding", [](bool val) {
-		config::velocityUnroundingEnabled = val;
-		toggleVelocityUnroundingPatches(val);
-	});
-	// ensure patches are applied on mod load
-	toggleVelocityUnroundingPatches(config::velocityUnroundingEnabled);
+	settingInit(config::velocityUnroundingEnabled, "velocity-unrounding",
+		[](bool val) { config::velocityUnroundingEnabled = val; });
 }

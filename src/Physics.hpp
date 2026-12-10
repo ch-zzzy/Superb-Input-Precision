@@ -1,6 +1,6 @@
 #pragma once
 
-#include "SubtickInputs.hpp"
+#include "Prelude.hpp"
 
 // recreations of parts of PlayerObject's y physics that take the velocity to work on
 // so they can run on subtick velocities without modifying said PlayerObject

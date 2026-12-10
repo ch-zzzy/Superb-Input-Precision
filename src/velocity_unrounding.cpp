@@ -1,5 +1,5 @@
+#include "Config.hpp"
 #include "SIPlayerObject.hpp"
-#include "SubtickInputs.hpp"
 #include "patches.hpp"
 
 using namespace subtickinputs;
@@ -7,7 +7,7 @@ using namespace subtickinputs;
 static PatchGroup s_velocityUnroundingNops;
 
 // clang-format off
-void subtickinputs::toggleVelocityUnroundingPatches(bool enable) {
+static void toggleVelocityUnroundingPatches(bool enable) {
 	if (s_velocityUnroundingNops.appliedPatches.empty()) {
 		s_velocityUnroundingNops.init({
 
@@ -26,6 +26,11 @@ void subtickinputs::toggleVelocityUnroundingPatches(bool enable) {
 	s_velocityUnroundingNops.toggle(enable);
 }
 // clang-format on
+
+$on_mod(Loaded) {
+	toggleVelocityUnroundingPatches(Mod::get()->getSettingValue<bool>("velocity-unrounding"));
+	listenForSettingChanges<bool>("velocity-unrounding", [](bool enable) { toggleVelocityUnroundingPatches(enable); });
+}
 
 void SIPlayerObject::setYVelocity(double velocity, int type) {
 	if (config::velocityUnroundingEnabled) {
