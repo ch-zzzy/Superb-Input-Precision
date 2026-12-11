@@ -49,7 +49,6 @@ void SIPlayerObject::updateJump(float dt) {
 
 	applyUnseenYVelOverwrite();
 	double preJumpSubtickYVel = m_fields->m_subtickYVel;
-	double preJumpYVel = m_yVelocity;
 
 	PlayerObject::updateJump(dt);
 
@@ -58,14 +57,11 @@ void SIPlayerObject::updateJump(float dt) {
 		// so this replaces what the flipGravity hook did, using the subtick velocity saved before the call
 		m_fields->m_subtickYVel = physics::getSwingJumpYVelocity(preJumpSubtickYVel);
 	} else {
-		// whatever vanilla did after the jump (like a boost) is carried over as the difference it made
-		// rounded only if the jump speed was written, so it matches m_yVelocity before anything came after
-		double vanillaJumpYVel = physics::getUfoJumpYVelocity(this, preJumpYVel);
-		if (vanillaJumpYVel != preJumpYVel) vanillaJumpYVel = physics::roundVelocity(vanillaJumpYVel);
-
-		double subtickJumpYVel = physics::getUfoJumpYVelocity(this, preJumpSubtickYVel);
-		m_fields->m_subtickYVel = subtickJumpYVel + (m_yVelocity - vanillaJumpYVel);
+		m_fields->m_subtickYVel = physics::getUfoJumpYVelocity(this, preJumpSubtickYVel);
 	}
+
+	// passing 0 for dt just applies the speed caps, like vanilla does right after the jump
+	m_fields->m_subtickYVel = physics::advanceYVelocity(this, m_fields->m_subtickYVel, 0.0f, true);
 
 	m_fields->m_lastSeenYVel = m_yVelocity;
 }

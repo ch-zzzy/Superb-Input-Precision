@@ -11,14 +11,15 @@ namespace subtickinputs::physics {
 	// the rounding from setYVelocity
 	double roundVelocity(double value);
 
-	// the yvel redirectPlayerForce sets
+	// the yvel redirectPlayerForce sets, given the yvel from before the redirect
 	double getRedirectedYVelocity(
 		PlayerObject* player, double yVel, float rotation, float modifier, float minimum, float maximum);
 
 	// the yvel updateJump sets for a swing click, given the yvel from before the click
 	double getSwingJumpYVelocity(double yVel);
 
-	// the yvel updateJump sets for a ufo click, given the yvel from before the click
+	// the yvel updateJump sets for a ufo click (including the upward speed kept from a slope),
+	// given the yvel from before the click
 	double getUfoJumpYVelocity(PlayerObject* player, double yVel);
 
 	// the yvel after scaledDt worth (could be a fraction of a tick) of what PlayerObject::update does,

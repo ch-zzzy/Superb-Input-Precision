@@ -199,9 +199,21 @@ namespace subtickinputs::physics {
 	}
 
 	double getUfoJumpYVelocity(PlayerObject* player, double yVel) {
-		float jumpSpeed = player->m_vehicleSize != 1.0f ? 8.0f * 0.85f : 7.0f;
+		float jumpSpeed = player->m_vehicleSize != 1.0f ? (8.0f * 0.85f) : 7.0f;
 		int flipMod = player->flipMod();
-		return yVel * flipMod < jumpSpeed ? static_cast<double>(jumpSpeed * flipMod) : yVel;
+		if (yVel * flipMod >= jumpSpeed) return yVel;
+
+		double jumpYVel = jumpSpeed * flipMod;
+
+		// jumping while going up a slope keeps some of the slope's upward speed (capped at 1.4x the jump)
+		// cube, ball, and robot do this too, but their jumps always overwrite so only ufo needs it recreated
+		// unlike the jump itself, vanilla doesn't flip the slope speed or its cap when upside down
+		if ((player->m_isOnSlope || player->m_wasOnSlope) && player->m_slopeVelocity > 0.0f) {
+			double slopeJumpCap = static_cast<float>(jumpYVel * 1.4);
+			return std::min(jumpYVel + (player->m_slopeVelocity * 0.5f), slopeJumpCap);
+		}
+
+		return jumpYVel;
 	}
 
 	// sip helpers
