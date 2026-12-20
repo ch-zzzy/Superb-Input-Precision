@@ -1,0 +1,6 @@
+CompileFlags:
+  Add: [-Wparentheses, -Wfloat-conversion]
+
+Diagnostics:
+  UnusedIncludes: None
+

@@ -8,8 +8,8 @@
 // so sip can tell where a tick's movement would end up after collisions without running them
 namespace subtickinputs::collisions {
 
-	// the y checkCollisions would leave the player at, given update moved it to movedPos
-	// nullopt when it runs into something it doesn't recreate
-	std::optional<float> getCollidedY(PlayerObject* player, const CCPoint& movedPos);
+	// the y checkCollisions would leave the player at, given the position after PlayerObject::update
+	// nullopt for a tick it can't predict yet
+	std::optional<float> getCollidedY(PlayerObject* player, const CCPoint& pos);
 
 } // namespace subtickinputs::collisions

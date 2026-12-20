@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "Prelude.hpp" // IWYU pragma: keep
+#include "Prelude.hpp"
 
 using namespace subtickinputs;
 

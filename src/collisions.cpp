@@ -1,88 +1,372 @@
 #include "Collisions.hpp"
 
 #include <Geode/modify/GJBaseGameLayer.hpp>
+#include <cmath>
 #include <optional>
 
 #include "Config.hpp"
+#include "Physics.hpp"
 
 using namespace subtickinputs;
 
 namespace subtickinputs::collisions {
 
-	// GJBaseGameLayer::checkCollisions
-	std::optional<float> getCollidedY(PlayerObject* player, const CCPoint& movedPos) {
-		if (player->m_isDart || player->m_isSideways) return std::nullopt;
+	// GameObject::getObjectRect, but for a given position
+	static CCRect getPlayerRect(PlayerObject* player, const CCPoint& pos) {
+		CCSize size = player->getObjectRect().size;
+		return CCRect(pos.x - (size.width / 2.0f), pos.y - (size.height / 2.0f), size.width, size.height);
+	}
 
-		GJBaseGameLayer* gameLayer = player->m_gameLayer;
-		auto& gameState = gameLayer->m_gameState;
-		float currentY = movedPos.y;
+	namespace {
+		// what PlayerObject::collidedWithObjectInternal changes that the next block in the same tick reads
+		// m_lastSnappedBlock and m_lastSnappedOffsetX are copies of the player's m_objectSnappedTo and m_snapDistance
+		struct PlayerCollisionState {
+			CCPoint m_pos;
+			double m_yVelocity;
+			GameObject* m_lastSnappedBlock;
+			double m_lastSnappedOffsetX;
+			bool m_didHitHead = false;
+		};
+	} // namespace
+
+	// PlayerObject::checkSnapJumpToObject, which only moves x (the "nudge") but it can affect the y snapping indirectly
+	// note: everything in this file that uses the term "snap" refers to the player's *y* getting snapped to some surface
+	// but robtop also decided to add "snap" to this function's name, so oh well 🤷‍♂️
+	static void nudgeXToBlock(PlayerObject* player, GameObject* block, PlayerCollisionState& playerState) {
+		GameObject* lastSnappedBlock = playerState.m_lastSnappedBlock;
+
+		// the next block's nudge reads these, so they're updated whether or not this one nudged,
+		// same as vanilla's m_objectSnappedTo and m_snapDistance
+		auto storeSnappedBlock = [&] {
+			playerState.m_lastSnappedBlock = block;
+			playerState.m_lastSnappedOffsetX = playerState.m_pos.x - block->getPositionX();
+		};
+
+		bool canNudge = lastSnappedBlock && lastSnappedBlock->m_uniqueID != block->m_uniqueID &&
+			lastSnappedBlock->getType() == GameObjectType::Solid;
+		if (!canNudge) {
+			storeSnappedBlock();
+			return;
+		}
+
+		// how many units along x a jump *should* go when it lands one block up, two blocks up, or one block down
+		// (according to robtop design choices, the purpose of checkSnapJumpToObject is to actually make this happen)
+		float jumpUpOneX = 120.0f;
+		float jumpUpTwoX = 90.0f;
+		float jumpDownOneX = 150.0f;
+
+		// how far off the block can be from the desired jump distance and still count
+		// also the most units the nudge can move the player along x
+		float tolerance = 1.0f;
+
+		float speed = player->m_playerSpeed;
+		if (speed == 0.7f) {
+			jumpUpOneX = 90.0f;
+			jumpUpTwoX = 60.0f;
+			jumpDownOneX = 120.0f;
+		} else if (speed == 1.1f) {
+			jumpUpOneX = 150.0f;
+			jumpUpTwoX = 120.0f;
+			jumpDownOneX = 195.0f;
+			tolerance = 2.0f;
+		} else if (speed == 1.3f) {
+			jumpUpOneX = 180.0f;
+			jumpUpTwoX = 135.0f;
+			jumpDownOneX = 225.0f;
+			tolerance = 2.0f;
+		}
+
+		// mini uses a shorter up one distance, but only at 1x, 2x and 3x
+		bool isMini = player->m_vehicleSize != 1.0f;
+		bool usesMiniJumpUpOneX = isMini && (speed == 0.9f || speed == 1.1f || speed == 1.3f);
+		if (usesMiniJumpUpOneX) jumpUpOneX = 90.0f;
+
+		CCPoint lastSnappedPos = lastSnappedBlock->getRealPosition();
+		CCPoint blockPos = block->getRealPosition();
+
+		auto blockIsWhereJumpLands = [&](float jumpX, float jumpY) {
+			return std::abs(blockPos.x - (lastSnappedPos.x + jumpX)) <= tolerance &&
+				std::abs(blockPos.y - (lastSnappedPos.y + jumpY)) <= tolerance;
+		};
+
+		int flipMod = player->flipMod();
+		bool blockIsUpOne = blockIsWhereJumpLands(jumpUpOneX, flipMod * 30.0f);
+		bool blockIsUpTwo = blockIsWhereJumpLands(jumpUpTwoX, flipMod * 60.0f);
+		bool blockIsDownOne = blockIsWhereJumpLands(jumpDownOneX, flipMod * -30.0f);
+
+		if (!blockIsUpOne && !blockIsUpTwo && !blockIsDownOne) {
+			storeSnappedBlock();
+			return;
+		}
+
+		double maxNudge = tolerance;
+
+		// the x with the same offset on this block as on the last one
+		double alignedX = static_cast<double>(block->getPositionX()) + playerState.m_lastSnappedOffsetX;
+		double playerX = playerState.m_pos.x;
+
+		// the ifs are effectively clamping the alignedX to be within maxNudge of playerX
+		// but std::clamp relies on playerX and alignedX being close enough that floating point errors don't cause issues
+		// plus gd uses this manual clamping
+		double nudgedX = alignedX;
+		if (alignedX - playerX > maxNudge) {
+			nudgedX = playerX + maxNudge;
+		} else if (playerX - alignedX > maxNudge) {
+			nudgedX = playerX - maxNudge;
+		}
+
+		playerState.m_pos.x = static_cast<float>(nudgedX);
+
+		storeSnappedBlock();
+	}
+
+	// PlayerObject::collidedWithObjectInternal
+	// false for a block it can't predict yet
+	static bool collideWithBlock(PlayerObject* player, GameObject* block, PlayerCollisionState& playerState) {
+		if (player->m_isOnSlope || !player->m_potentialSlopeMap.empty()) return false;
+
+		// didHitHead can change how the next block collides
+		if (playerState.m_didHitHead) return false;
+
+		// moving blocks make the player snap from further inside them (by how fast they move) and change its velocity
+		CCPoint blockPos = block->getRealPosition();
+		CCPoint lastBlockPos = block->getLastPosition();
+		bool blockIsMoving = blockPos.x != lastBlockPos.x || blockPos.y != lastBlockPos.y;
+		if (blockIsMoving) return false;
+
+		// how far into the block the player can be and still get snapped out instead of dying
+		double margin = 10.0;
+		if (player->m_stateScale > 0) margin = 15.0;
+		if (player->isFlying()) margin = 6.0;
+
+		float halfHitboxHeight = player->getObjectRect().size.height * 0.5f;
+		double movedY = playerState.m_pos.y - player->getLastPosition().y;
+
+		// the player's bottom and top edges pulled in by the margin
+		// (the current one and the one from the last tick)
+		// vanilla calculates these as "feet" and "head" edges that swap when upside down
+		// but this ends up being equivalent
+
+		double bottomEdge = static_cast<double>(playerState.m_pos.y - halfHitboxHeight) + margin;
+		double lastBottomEdge = bottomEdge - movedY;
+		double topEdge = static_cast<double>(playerState.m_pos.y + halfHitboxHeight) - margin;
+		double lastTopEdge = topEdge - movedY;
+
+		CCRect blockRect = block->getObjectRect();
+		double blockTop = blockRect.getMaxY();
+		double blockBottom = blockRect.getMinY();
+
+		bool cameFromAbove = bottomEdge >= blockTop || lastBottomEdge >= blockTop;
+		bool cameFromBelow = topEdge <= blockBottom || lastTopEdge <= blockBottom;
+
+		bool isUpsideDown = player->m_isUpsideDown;
+
+		int lastTouchedBlockID = isUpsideDown ? player->m_prevCollisionBottom : player->m_prevCollisionTop;
+		bool wasTouchingBlock = block->m_uniqueID == lastTouchedBlockID;
+
+		// flying modes and ball (or any mode with these states) snap to both sides of a block,
+		// everything else only to the side gravity pulls it into
+		bool snapsBothSides =
+			(player->isFlying() || player->m_isBall || player->m_stateHitHead > 0 || player->m_stateFlipGravity > 0) &&
+			!block->m_isPassable;
+
+		bool snapsOnTop = (!isUpsideDown || snapsBothSides) && cameFromAbove;
+		bool snapsUnder = !snapsOnTop && (isUpsideDown || snapsBothSides) && (cameFromBelow || wasTouchingBlock);
+
+		if (!snapsOnTop && !snapsUnder) {
+			if (block->m_isPassable) return true;
+
+			CCPoint offset = playerState.m_pos - player->getPosition();
+			CCRect innerRect = player->getObjectRect(0.3f, 0.3f);
+			innerRect.origin = innerRect.origin + offset;
+			return !innerRect.intersectsRect(blockRect);
+		}
+
+		// moving down away from the bottom or up away from the top of a still block does nothing
+		bool isMovingAwayFromBlock = snapsOnTop ? playerState.m_yVelocity > 0.0 : playerState.m_yVelocity < 0.0;
+		if (isMovingAwayFromBlock) return true;
+
+		double snappedY = snapsOnTop ? blockTop + halfHitboxHeight : blockBottom - halfHitboxHeight;
+
+		playerState.m_pos.y = static_cast<float>(snappedY);
+		if (player->isInNormalMode()) nudgeXToBlock(player, block, playerState);
+		playerState.m_yVelocity = 0.0;
+
+		bool isBlockOnHeadSide;
+		if (!isUpsideDown) {
+			isBlockOnHeadSide = blockBottom >= bottomEdge || blockBottom >= lastBottomEdge;
+		} else {
+			isBlockOnHeadSide = topEdge >= blockTop || lastTopEdge >= blockTop;
+		}
+
+		playerState.m_didHitHead = isBlockOnHeadSide;
+		return true;
+	}
+
+	// GJBaseGameLayer::checkCollisions' solid block loop
+	// false when any block in it can't be predicted yet
+	static bool collideWithBlocks(PlayerObject* player, PlayerCollisionState& playerState) {
+		CCArray* blocks = player->m_gameLayer->staticObjectsInRect(getPlayerRect(player, playerState.m_pos), true);
+
+		// vanilla checks them in reverse, re-reading the player's hitbox after each one
+		for (int i = static_cast<int>(blocks->count()) - 1; i >= 0; i--) {
+			auto* block = static_cast<GameObject*>(blocks->objectAtIndex(i));
+			if (block->getGroupDisabled()) continue;
+
+			if (block->getType() != GameObjectType::Solid) return false;
+
+			bool isTouchingBlock = getPlayerRect(player, playerState.m_pos).intersectsRect(block->getObjectRect());
+			if (!isTouchingBlock) continue;
+
+			if (!collideWithBlock(player, block, playerState)) return false;
+		}
+
+		return true;
+	}
+
+	// GJBaseGameLayer::checkCollisions
+	std::optional<float> getCollidedY(PlayerObject* player, const CCPoint& pos) {
+		if (player->m_isDart || player->m_isSideways || player->m_isPlatformer) return std::nullopt;
+
+		// left of x = -30, vanilla either pushes the player back or marks it out of bounds
+		if (pos.x < -30.0f) return std::nullopt;
+
+		float currentY = pos.y;
+		double yVelocity = player->m_yVelocity;
+		bool isOutOfBounds = false;
 
 		// m_unkAngle1 is the player's "height" (separate from hitbox height, but still matches for some gamemodes)
-		float halfPlayerHeight = player->m_unkAngle1 * 0.5f;
+		float halfModeHeight = player->m_unkAngle1 * 0.5f;
 		float miniOffset = 0.0f;
-		if (player->m_vehicleSize != 1.0f) miniOffset = (1.0f - player->m_vehicleSize) * halfPlayerHeight;
+		if (player->m_vehicleSize != 1.0f) miniOffset = (1.0f - player->m_vehicleSize) * halfModeHeight;
+
+		GJBaseGameLayer* gameLayer = player->m_gameLayer;
+		GJGameState& gameState = gameLayer->m_gameState;
 
 		// "portal bounds" are the floor and ceiling that ship, ufo, ball, spider, and swing (and anything in dual)
 		// get instead of the level floor, unless free mode is on
 		bool usesPortalBounds = (player->usingWallLimitedMode() || gameState.m_isDualMode) && !gameState.m_isFreeMode;
 
 		// level floor
-		float floorY = (halfPlayerHeight + 90.0f) - miniOffset;
-		bool isBelowFloor = currentY < floorY && !usesPortalBounds;
-		bool snapsToFloor = player->m_isUpsideDown ? player->isSafeFlip(0.1f) : !player->m_isRising;
-		if (isBelowFloor && snapsToFloor) {
+		float levelFloorSnapY = (halfModeHeight + 90.0f) - miniOffset;
+		bool isBelowFloor = currentY < levelFloorSnapY && !usesPortalBounds;
+		if (!isBelowFloor) {
+			bool isAboveLevel = currentY > (miniOffset + gameLayer->m_maxGameplayY);
+			if (isAboveLevel) isOutOfBounds = true;
+		} else if (player->m_isUpsideDown) {
 			// vanilla returns right after an upside down snap, skipping everything below
-			if (player->m_isUpsideDown) return floorY;
-			currentY = floorY;
+			if (player->isSafeFlip(0.1f)) return levelFloorSnapY;
+			isOutOfBounds = true;
+		} else if (!player->m_isRising) {
+			currentY = levelFloorSnapY;
+			yVelocity = 0.0;
 		}
 
 		// portal floor and ceiling
 		if (usesPortalBounds && !player->m_wasTeleported) {
-			float ceilingLine = (gameLayer->getMaxPortalY() - halfPlayerHeight) + miniOffset;
-			float floorLine = (halfPlayerHeight + gameLayer->getMinPortalY()) - miniOffset;
+			float portalCeilingSnapY = (gameLayer->getMaxPortalY() - halfModeHeight) + miniOffset;
+			float portalFloorSnapY = (gameLayer->getMinPortalY() + halfModeHeight) - miniOffset;
 
 			// the out of bounds checks read m_wasOnSlope after checkCollisions sets it to m_isOnSlope
 			// but this is before checkCollisions runs, so using m_isOnSlope is the equivalent
 			bool wasOnSlope = player->m_isOnSlope;
 
-			bool canSnapHeadSide = !player->isInBasicMode() || player->isSafeHeadTest();
+			bool isShipHolding = player->m_isShip && player->m_jumpBuffered;
 
-			if (currentY > ceilingLine) {
-				bool isOutOfBounds = wasOnSlope && currentY > (halfPlayerHeight + ceilingLine);
-				bool canSnap = player->m_isUpsideDown || canSnapHeadSide;
-				if (!isOutOfBounds && canSnap) currentY = ceilingLine;
-			} else if (currentY < floorLine) {
-				bool isOutOfBounds = wasOnSlope && currentY < (floorLine - halfPlayerHeight);
-				bool canSnap = !player->m_isUpsideDown || canSnapHeadSide;
+			// while the portal floor/ceiling is moving (the gradual animation),
+			// vanilla can put the velocity from before the snap back
+			// m_maxPortalY is getMaxPortalY() from the end of the last tick
+			float portalMovedY = gameLayer->getMaxPortalY() - gameState.m_maxPortalY;
+			bool canRestoreVelocity = player->canStickToGround() && portalMovedY != 0.0f;
 
-				if (!isOutOfBounds && canSnap) {
-					bool isZooming = gameState.m_cameraZoom != gameState.m_targetCameraZoom;
-					bool snapsHigher = !player->canStickToGround() && isZooming;
-					currentY = snapsHigher ? (floorLine + 1.0f) : floorLine;
+			float preSnapYVelocity = static_cast<float>(yVelocity);
+
+			if (currentY > portalCeilingSnapY) {
+				bool isFarPastCeiling = currentY > (portalCeilingSnapY + halfModeHeight);
+				bool isBasicModeHeadHit = !player->m_isUpsideDown && player->destroyFromHitHead();
+				bool diesFromHeadHit = isBasicModeHeadHit && !player->isSafeHeadTest();
+
+				if (diesFromHeadHit || (wasOnSlope && isFarPastCeiling)) {
+					isOutOfBounds = true;
+				} else {
+					currentY = portalCeilingSnapY;
+
+					// yes, "hitGround" is called for the ceiling as well 🤦‍♂️
+					bool callsHitGround = yVelocity > 0.0;
+
+					// vanilla zeroes the velocity here during pushDown on a head hit
+					// or hitGround when moving into the ceiling
+					if (isBasicModeHeadHit || callsHitGround) yVelocity = 0.0;
+
+					bool restoresVelocity;
+					if (!player->m_isUpsideDown) {
+						restoresVelocity = isShipHolding && portalMovedY > 0.0f;
+					} else {
+						restoresVelocity = canRestoreVelocity && static_cast<double>(preSnapYVelocity) > yVelocity;
+					}
+
+					if (restoresVelocity) yVelocity = physics::roundVelocity(preSnapYVelocity);
+				}
+			} else if (currentY < portalFloorSnapY) {
+				bool isFarPastFloor = currentY < (portalFloorSnapY - halfModeHeight);
+				bool isBasicModeHeadHit = player->m_isUpsideDown && player->destroyFromHitHead();
+				bool diesFromHeadHit = isBasicModeHeadHit && !player->isSafeHeadTest();
+
+				if (diesFromHeadHit || (wasOnSlope && isFarPastFloor)) {
+					isOutOfBounds = true;
+				} else {
+					bool isCameraZooming = gameState.m_cameraZoom != gameState.m_targetCameraZoom;
+					bool snapsHigher = !player->canStickToGround() && isCameraZooming;
+					currentY = portalFloorSnapY;
+					if (snapsHigher) currentY += 1.0f;
+
+					bool callsHitGround = (!player->m_isShip && !player->m_isSwing) || yVelocity < 0.0;
+					if (isBasicModeHeadHit || callsHitGround) yVelocity = 0.0;
+
+					bool restoresVelocity;
+					if (!player->m_isUpsideDown) {
+						restoresVelocity = canRestoreVelocity && yVelocity > static_cast<double>(preSnapYVelocity);
+					} else {
+						restoresVelocity = isShipHolding && portalMovedY < 0.0f;
+					}
+
+					if (restoresVelocity) yVelocity = physics::roundVelocity(preSnapYVelocity);
 				}
 			}
 		}
 
-		return currentY;
+		// out of bounds two ticks in a row kills the player
+		if (isOutOfBounds && player->m_isOutOfBounds) return std::nullopt;
+
+		PlayerCollisionState playerState = {
+			.m_pos = CCPoint(pos.x, currentY),
+			.m_yVelocity = yVelocity,
+			.m_lastSnappedBlock = player->m_objectSnappedTo,
+			.m_lastSnappedOffsetX = player->m_snapDistance,
+		};
+
+		if (!collideWithBlocks(player, playerState)) return std::nullopt;
+		return playerState.m_pos.y;
 	}
 
 } // namespace subtickinputs::collisions
 
 class $modify(GJBaseGameLayer) {
 	int checkCollisions(PlayerObject* player, float dt, bool ignoreDamage) {
-		if (!config::debugModeEnabled) return GJBaseGameLayer::checkCollisions(player, dt, ignoreDamage);
+		if (!config::debugModeEnabled || useVanilla())
+			return GJBaseGameLayer::checkCollisions(player, dt, ignoreDamage);
 
-		CCPoint prevPos = player->m_lastPosition;
-		CCPoint movedPos = player->getPosition();
-		auto predictedY = collisions::getCollidedY(player, movedPos);
+		CCPoint lastPos = player->m_lastPosition;
+		CCPoint pos = player->getPosition();
+		auto predictedY = collisions::getCollidedY(player, pos);
 
 		int result = GJBaseGameLayer::checkCollisions(player, dt, ignoreDamage);
 
 		float actualY = player->getPositionY();
 		if (predictedY && *predictedY != actualY) {
 			int playerNumber = player->isPlayer1() ? 1 : 2;
-			log::debug("collision mismatch p{}: predicted y {}, actual y {}, moved y {}, prev y {}", playerNumber,
-				*predictedY, actualY, movedPos.y, prevPos.y);
+			log::debug("collision mismatch p{}: predicted y: {}, actual y: {}, pre-collisions y: {}, last tick y: {}",
+				playerNumber, *predictedY, actualY, pos.y, lastPos.y);
 		}
 
 		return result;

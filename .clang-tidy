@@ -9,6 +9,7 @@ Checks: >
   -bugprone-derived-method-shadowing-base-method,
   -bugprone-easily-swappable-parameters,
   -bugprone-narrowing-conversions,
+  -clang-analyzer-cplusplus.NewDeleteLeaks,
   -performance-no-int-to-ptr,
   -readability-braces-around-statements,
   -readability-function-cognitive-complexity,
@@ -24,5 +25,4 @@ HeaderFilterRegex: '.*[/\\]Superb Input Precision[/\\](src|include)[/\\].*'
 FormatStyle: file
 
 CheckOptions:
-  misc-include-cleaner.IgnoreHeaders: 'Geode[/\\].*;cocos2d[/\\].*;cocos-ext[/\\].*'
-  
+  misc-include-cleaner.IgnoreHeaders: 'Geode[/\\].*;cocos2d[/\\].*;cocos-ext[/\\].*;Prelude\.hpp'
