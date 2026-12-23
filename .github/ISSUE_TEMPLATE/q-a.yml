@@ -1,0 +1,25 @@
+title: "Question: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Question
+        quick answers to the most common ones first
+        - **is it cheating?** read the note in about.md, it may be considered cheating, so use at your own risk
+        - **is it allowed on lists?** last i checked it's banned on pointercrate, aredl, and gdl (see #11, #13, #17)
+        - **how is it different from CBF?** see the README, it explains how CBF/CBS tick splitting works and how SIP differs
+
+  - type: dropdown
+    id: topic
+    attributes:
+      label: What's it about?
+      options: ["How it works", "Settings", "Compatibility with other mods", "Something else"]
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true

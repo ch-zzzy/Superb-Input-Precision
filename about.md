@@ -18,6 +18,7 @@ Please note: while the goal is vanilla-accurate physics, higher input precision 
 
 - Thanks to alex/sinc0s for logo inspo and permission
 
-## Bugs
+## Bugs/Questions
 
-I'm not an expert modder or coder, so don't be surprised if you find any bugs. Please leave a [bug report](https://github.com/ch-zzzy/Superb-Input-Precision/issues/new?template=bug-report.yml) on the GitHub page if you have any issues.
+I'm not an expert modder or coder, so don't be surprised if you find any bugs. Please leave a [bug report](https://github.com/ch-zzzy/Superb-Input-Precision/issues/new?template=bug-report.yml) on the GitHub page if you have any issues.\
+For questions, [ask here](https://github.com/ch-zzzy/Superb-Input-Precision/discussions/new?category=q-a) instead.
