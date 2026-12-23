@@ -239,6 +239,13 @@ namespace subtickinputs::physics {
 		return yVel;
 	}
 
+	double getXDisplacement(PlayerObject* player, float physicsDt) {
+		if (player->m_isDead || player->m_isLocked) return 0.0;
+
+		double xOffset = player->getCurrentXVelocity() * physicsDt;
+		return (xOffset * player->reverseMod()) + player->m_reverseSyncStep;
+	}
+
 	double getYDisplacement(PlayerObject* player, float scaledDt, float physicsDt) {
 		if (player->m_isDead || player->m_isLocked) return 0.0;
 

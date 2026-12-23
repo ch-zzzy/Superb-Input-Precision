@@ -1,6 +1,5 @@
 CompileFlags:
-  Add: [-Wparentheses, -Wfloat-conversion]
+  Add: [-Wparentheses, -Wfloat-conversion, -Wmissing-field-initializers]
 
 Diagnostics:
   UnusedIncludes: None
-

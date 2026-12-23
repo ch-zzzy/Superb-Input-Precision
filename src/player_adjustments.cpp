@@ -149,25 +149,26 @@ void SIPlayerObject::updateWithAdjustments(float dt) {
 			}
 		}
 
-		// m_diagonalYStep = yOffset;
-
+		// start of modification
 		double& yDispAdjustment = m_fields->m_yDispAdjustment;
-		bool logDebug = config::debugModeEnabled && yDispAdjustment != 0.0;
+		double adjustedYOffset = yOffset + yDispAdjustment;
 
-		if (logDebug) {
-			log::debug("vanilla ypos displacement (double): {}", yOffset);
-			log::debug("true vanilla ypos displacement (float): {}", static_cast<float>(yOffset));
-			log::debug("m_yDispAdjustment: {}", yDispAdjustment);
-		}
+		bool adjustmentChangesPos = static_cast<float>(adjustedYOffset) != static_cast<float>(yOffset);
+		if (adjustmentChangesPos) {
+			if (config::debugModeEnabled) {
+				log::debug("vanilla ypos displacement (double): {}", yOffset);
+				log::debug("true vanilla ypos displacement (float): {}", static_cast<float>(yOffset));
+				log::debug("m_yDispAdjustment: {}", yDispAdjustment);
+				log::debug("total ypos displacement: {}", static_cast<float>(adjustedYOffset));
+			}
 
-		m_diagonalYStep = yOffset += yDispAdjustment;
-
-		if (logDebug) {
-			log::debug("total ypos displacement: {}", m_diagonalYStep);
+			yOffset = adjustedYOffset;
 		}
 
 		yDispAdjustment = 0.0;
 		// end of modification
+
+		m_diagonalYStep = yOffset;
 
 		if (!m_isPlatformer) {
 			xOffset = xOffset * reverseMod();

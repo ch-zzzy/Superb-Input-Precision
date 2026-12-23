@@ -27,6 +27,10 @@ namespace subtickinputs::physics {
 	// subtick velocities are never rounded, regardless of velocity unrounding settings
 	double advanceYVelocity(PlayerObject* player, double yVel, float scaledDt, bool isSubtickVelocity);
 
+	// the x displacement after physicsDt worth of what PlayerObject::update does
+	// (doesn't cover platformer)
+	double getXDisplacement(PlayerObject* player, float physicsDt);
+
 	// the y displacement after scaledDt worth (ideally NOT a fraction) of what PlayerObject::update does,
 	// given the player's current state
 	// does NOT account for like collisions and stuff as those happen after PlayerObject::update

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../include/InputQueue.hpp"
+#include "Collisions.hpp"
 #include "Config.hpp"
 #include "Physics.hpp"
 #include "Prelude.hpp"
@@ -28,7 +29,7 @@ namespace {
 		float m_timeWarp;
 		float m_timeScale;	 // what cocos scaled this frame's dt by, timeWarp * game speed
 		int m_tickIndex = 0; // ticks already run this frame (or this re-run), not since the level started
-		std::optional<double> m_lastTickEnd; // where the last tick ended, carried into a timewarp re-run
+		std::optional<double> m_lastTickEnd = std::nullopt; // where the last tick ended, carried into a timewarp re-run
 	};
 
 	// one tick's timing, for placing inputs within it and for the player physics
@@ -255,8 +256,8 @@ namespace {
 		float m_physicsDt; // what PlayerObject::update receives
 		float m_scaledDt;  // what PlayerObject::update passes to updateJump
 
-		double m_adjustedYDisp = 0.0;
-		double m_accurateVel = 0.0; // y velocity at m_lastRatio, as if inputs happened mid-tick
+		double m_accurateVel = 0.0;	  // y velocity at m_lastRatio, as if inputs happened mid-tick
+		double m_accurateYDisp = 0.0; // y displacement up to m_lastRatio, same idea, includes collisions
 		double m_lastRatio = 0.0;
 
 		// captured right before each input
@@ -298,8 +299,17 @@ namespace {
 			m_preDisp = physics::getYDisplacement(m_player, m_scaledDt, m_physicsDt);
 			m_prePos = physics::getMovementAxisPos(m_player);
 
-			m_accurateVel =
-				physics::advanceYVelocity(m_player, m_accurateVel, m_scaledDt * (ratio - m_lastRatio), true);
+			double segment = ratio - m_lastRatio;
+			float segmentDt = static_cast<float>(m_scaledDt * segment);
+			float elapsedPhysicsDt = static_cast<float>(m_physicsDt * ratio);
+
+			m_accurateYDisp += segment * m_preDisp;
+
+			auto collidedYDisp =
+				collisions::getCollidedYDisplacement(m_player, m_accurateYDisp, segmentDt, elapsedPhysicsDt);
+			if (collidedYDisp) m_accurateYDisp = *collidedYDisp;
+
+			m_accurateVel = physics::advanceYVelocity(m_player, m_accurateVel, segmentDt, true);
 			m_lastRatio = ratio;
 
 			static_cast<SIPlayerObject*>(m_player)->beginTrackingYVel(m_accurateVel);
@@ -315,10 +325,7 @@ namespace {
 
 			// a teleport overwrites the position, so the movement from before the input doesn't count
 			bool teleported = physics::getMovementAxisPos(m_player) != m_prePos;
-			double preDisp = teleported ? 0.0 : m_preDisp;
-
-			// both pre and postDisp represent displacement over a full tick, before and after applying the input
-			m_adjustedYDisp += ratio * (preDisp - postDisp);
+			if (teleported) m_accurateYDisp = 0.0;
 
 			m_accurateVel = static_cast<SIPlayerObject*>(m_player)->endTrackingYVel();
 
@@ -327,25 +334,26 @@ namespace {
 				log::debug(
 					"p{} preVel: {}, postVel: {}, preDisp: {}, postDisp: {}, teleported: {}, "
 					"physicsDt: {}, scaledDt: {}, rawRatio: {}, ratio: {}, inputSamplesPerTick: {}, "
-					"adjustedYDisp: {}, accurateVel: {}",
+					"accurateYDisp: {}, accurateVel: {}",
 					playerNumber, m_preVel, postVel, m_preDisp, postDisp, teleported, m_physicsDt, m_scaledDt, rawRatio,
-					ratio, inputSamplesPerTick, m_adjustedYDisp, m_accurateVel);
+					ratio, inputSamplesPerTick, m_accurateYDisp, m_accurateVel);
 			}
 		}
 
 		void computeAdjustments() {
-			m_playerFields->m_yDispAdjustment = m_adjustedYDisp;
+			double vanillaYDisp = physics::getYDisplacement(m_player, m_scaledDt, m_physicsDt);
+			m_accurateYDisp += (1.0 - m_lastRatio) * vanillaYDisp;
+			m_playerFields->m_yDispAdjustment = m_accurateYDisp - vanillaYDisp;
 
+			double vanillaYVel = physics::advanceYVelocity(m_player, m_player->m_yVelocity, m_scaledDt, false);
 			m_accurateVel = physics::advanceYVelocity(m_player, m_accurateVel, m_scaledDt * (1.0 - m_lastRatio), true);
-			double predictedVanillaVel = physics::advanceYVelocity(m_player, m_player->m_yVelocity, m_scaledDt, false);
-
 			double& yVelAdjustment = m_playerFields->m_yVelAdjustment;
-			yVelAdjustment = physics::roundVelocity(m_accurateVel) - predictedVanillaVel;
-			m_playerFields->m_predictedYVel = predictedVanillaVel;
+			yVelAdjustment = physics::roundVelocity(m_accurateVel) - vanillaYVel;
+			m_playerFields->m_predictedYVel = vanillaYVel;
 
 			bool logDebug = config::debugModeEnabled && yVelAdjustment != 0.0;
 			if (logDebug) {
-				log::debug("predicted vanilla velocity: {}", predictedVanillaVel);
+				log::debug("predicted vanilla velocity: {}", vanillaYVel);
 				log::debug("accurate velocity: {}", physics::roundVelocity(m_accurateVel));
 				log::debug("m_yVelAdjustment: {}", yVelAdjustment);
 			}

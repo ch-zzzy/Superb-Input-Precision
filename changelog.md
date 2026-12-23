@@ -2,6 +2,8 @@
 
 ## v1.0.0-prerelease.4
 
+- fixed clicks on the ground sometimes doing nothing or giving a smaller jump
+- to fix that, the position correction now accounts for collisions with the floor, ceiling, and blocks (you guys actually don't realize how much this alone took, and it's not even finished 😭)
 - velocity corrections now account for speed limits, force blocks, and dashes
 - more accurate ship and ufo velocity corrections in some cases
 - the corrected velocity is no longer lost on swing clicks, ufo clicks, dual mode gravity flips, and teleport orbs with redirect or additive static force

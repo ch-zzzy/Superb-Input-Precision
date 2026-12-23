@@ -18,13 +18,18 @@ namespace subtickinputs::collisions {
 	}
 
 	namespace {
-		// what PlayerObject::collidedWithObjectInternal changes that the next block in the same tick reads
-		// m_lastSnappedBlock and m_lastSnappedOffsetX are copies of the player's m_objectSnappedTo and m_snapDistance
-		struct PlayerCollisionState {
+		// the player's state during the solid block collision loop
+		struct PlayerBlockCollisionState {
+			// m_lastPos is the player's position at the start of the tick, before PlayerObject::update moved it
+			// it's only used to tell which side of a block the player came from, so no block changes it
+			const CCPoint m_lastPos;
 			CCPoint m_pos;
 			double m_yVelocity;
+
+			// m_lastSnappedBlock and m_lastSnappedOffsetX are copies of the player's m_objectSnappedTo and m_snapDistance
 			GameObject* m_lastSnappedBlock;
 			double m_lastSnappedOffsetX;
+
 			bool m_didHitHead = false;
 		};
 	} // namespace
@@ -32,7 +37,7 @@ namespace subtickinputs::collisions {
 	// PlayerObject::checkSnapJumpToObject, which only moves x (the "nudge") but it can affect the y snapping indirectly
 	// note: everything in this file that uses the term "snap" refers to the player's *y* getting snapped to some surface
 	// but robtop also decided to add "snap" to this function's name, so oh well 🤷‍♂️
-	static void nudgeXToBlock(PlayerObject* player, GameObject* block, PlayerCollisionState& playerState) {
+	static void nudgeXToBlock(PlayerObject* player, GameObject* block, PlayerBlockCollisionState& playerState) {
 		GameObject* lastSnappedBlock = playerState.m_lastSnappedBlock;
 
 		// the next block's nudge reads these, so they're updated whether or not this one nudged,
@@ -122,7 +127,7 @@ namespace subtickinputs::collisions {
 
 	// PlayerObject::collidedWithObjectInternal
 	// false for a block it can't predict yet
-	static bool collideWithBlock(PlayerObject* player, GameObject* block, PlayerCollisionState& playerState) {
+	static bool collideWithBlock(PlayerObject* player, GameObject* block, PlayerBlockCollisionState& playerState) {
 		if (player->m_isOnSlope || !player->m_potentialSlopeMap.empty()) return false;
 
 		// didHitHead can change how the next block collides
@@ -140,7 +145,7 @@ namespace subtickinputs::collisions {
 		if (player->isFlying()) margin = 6.0;
 
 		float halfHitboxHeight = player->getObjectRect().size.height * 0.5f;
-		double movedY = playerState.m_pos.y - player->getLastPosition().y;
+		double movedY = playerState.m_pos.y - playerState.m_lastPos.y;
 
 		// the player's bottom and top edges pulled in by the margin
 		// (the current one and the one from the last tick)
@@ -205,7 +210,7 @@ namespace subtickinputs::collisions {
 
 	// GJBaseGameLayer::checkCollisions' solid block loop
 	// false when any block in it can't be predicted yet
-	static bool collideWithBlocks(PlayerObject* player, PlayerCollisionState& playerState) {
+	static bool collideWithBlocks(PlayerObject* player, PlayerBlockCollisionState& playerState) {
 		CCArray* blocks = player->m_gameLayer->staticObjectsInRect(getPlayerRect(player, playerState.m_pos), true);
 
 		// vanilla checks them in reverse, re-reading the player's hitbox after each one
@@ -225,14 +230,17 @@ namespace subtickinputs::collisions {
 	}
 
 	// GJBaseGameLayer::checkCollisions
-	std::optional<float> getCollidedY(PlayerObject* player, const CCPoint& pos) {
+	// the ypos it would leave the player at
+	// given where PlayerObject::update moved it from and to, and the y velocity it left the player with
+	// nullopt for a tick it can't predict yet
+	static std::optional<float> getCollidedY(
+		PlayerObject* player, const CCPoint& lastPos, const CCPoint& pos, double yVelocity) {
 		if (player->m_isDart || player->m_isSideways || player->m_isPlatformer) return std::nullopt;
 
 		// left of x = -30, vanilla either pushes the player back or marks it out of bounds
 		if (pos.x < -30.0f) return std::nullopt;
 
 		float currentY = pos.y;
-		double yVelocity = player->m_yVelocity;
 		bool isOutOfBounds = false;
 
 		// m_unkAngle1 is the player's "height" (separate from hitbox height, but still matches for some gamemodes)
@@ -338,7 +346,8 @@ namespace subtickinputs::collisions {
 		// out of bounds two ticks in a row kills the player
 		if (isOutOfBounds && player->m_isOutOfBounds) return std::nullopt;
 
-		PlayerCollisionState playerState = {
+		PlayerBlockCollisionState playerState = {
+			.m_lastPos = lastPos,
 			.m_pos = CCPoint(pos.x, currentY),
 			.m_yVelocity = yVelocity,
 			.m_lastSnappedBlock = player->m_objectSnappedTo,
@@ -349,6 +358,23 @@ namespace subtickinputs::collisions {
 		return playerState.m_pos.y;
 	}
 
+	std::optional<double> getCollidedYDisplacement(
+		PlayerObject* player, double yDisp, float scaledDt, float physicsDt) {
+		float xOffset = static_cast<float>(physics::getXDisplacement(player, physicsDt));
+		float yOffset = static_cast<float>(yDisp);
+
+		CCPoint lastPos = player->getPosition();
+		CCPoint pos = lastPos + CCPoint(xOffset, yOffset);
+		double yVelocity = physics::advanceYVelocity(player, player->m_yVelocity, scaledDt, false);
+
+		auto collidedY = getCollidedY(player, lastPos, pos, yVelocity);
+		if (!collidedY) return std::nullopt;
+
+		// this minimizes floating point errors since yDisp is a double but positions are floats
+		if (*collidedY == pos.y) return yDisp;
+		return *collidedY - lastPos.y;
+	}
+
 } // namespace subtickinputs::collisions
 
 class $modify(GJBaseGameLayer) {
@@ -356,9 +382,9 @@ class $modify(GJBaseGameLayer) {
 		if (!config::debugModeEnabled || useVanilla())
 			return GJBaseGameLayer::checkCollisions(player, dt, ignoreDamage);
 
-		CCPoint lastPos = player->m_lastPosition;
+		CCPoint lastPos = player->getLastPosition();
 		CCPoint pos = player->getPosition();
-		auto predictedY = collisions::getCollidedY(player, pos);
+		auto predictedY = collisions::getCollidedY(player, lastPos, pos, player->m_yVelocity);
 
 		int result = GJBaseGameLayer::checkCollisions(player, dt, ignoreDamage);
 
