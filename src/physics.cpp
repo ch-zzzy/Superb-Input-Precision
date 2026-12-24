@@ -36,7 +36,8 @@ namespace subtickinputs::physics {
 		// legacy version, this was the "playerIsFalling" of pre-2.2
 		if (player->m_isUpsideDown) return yVel > player->m_gravity + player->m_gravity;
 
-		float signedGravity = static_cast<float>(player->m_unkA99 ? -player->m_gravity : player->m_gravity);
+		float gravity = static_cast<float>(player->m_gravity);
+		float signedGravity = player->m_unkA99 ? -gravity : gravity;
 		return yVel < signedGravity + signedGravity;
 	}
 
@@ -156,7 +157,8 @@ namespace subtickinputs::physics {
 		// gd checks if the velocity *before gravity* is already uncapped
 		if (player->m_isDart || isYVelocityUncapped(player, preGravityYVel)) return yVel;
 
-		float sizeScale = (player->m_vehicleSize != 1.0f && !player->m_isSwing) ? 0.85f : 1.0f;
+		bool usesMiniScale = player->m_vehicleSize != 1.0f && !player->m_isSwing;
+		float sizeScale = usesMiniScale ? 0.85f : 1.0f;
 		float modeScale = player->m_isSwing ? 1.0f : 0.8f;
 
 		double fallCap = modeScale * -8.0f / sizeScale;

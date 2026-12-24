@@ -134,7 +134,8 @@ namespace {
 			}
 
 			double frameSpan = frameInfo.m_realEnd - frameInfo.m_realStart;
-			double tickDuration = (frameSpan > 0.0 && tickCount.has_value()) ? frameSpan / *tickCount : realDt;
+			bool canUseFrameSpan = frameSpan > 0.0 && tickCount.has_value();
+			double tickDuration = canUseFrameSpan ? frameSpan / *tickCount : realDt;
 			double tickStart = frameInfo.m_realStart + (frameInfo.m_tickIndex * tickDuration);
 
 			return {
@@ -430,6 +431,7 @@ static void processInputs(float dt, bool processEntireQueue) {
 }
 
 namespace subtickinputs::api {
+
 	Result<std::vector<PlayerButtonCommandWithRatio>> getInputQueueWithRatios(float dt) {
 		auto* playLayer = PlayLayer::get();
 		if (!playLayer) return Err("playlayer is null");
@@ -468,4 +470,5 @@ namespace subtickinputs::api {
 
 		return Ok();
 	}
+
 } // namespace subtickinputs::api

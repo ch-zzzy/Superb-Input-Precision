@@ -19,6 +19,7 @@ namespace subtickinputs {
 		|| playLayer->m_useReplay;
 		// clang-format on
 	}
+
 } // namespace subtickinputs
 
 // copied from cbf

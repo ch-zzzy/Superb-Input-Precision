@@ -3,6 +3,7 @@
 class PlayLayer;
 
 namespace subtickinputs::config {
+
 	inline double inputHz = 240.0;
 	inline bool instantInputsEnabled = false;
 	inline bool velocityUnroundingEnabled = false;
@@ -10,4 +11,5 @@ namespace subtickinputs::config {
 	inline bool debugModeEnabled = false;
 
 	void applyClickSettings(PlayLayer* playLayer);
+
 } // namespace subtickinputs::config

@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.0-prerelease.5
+
+-
+
 ## v1.0.0-prerelease.4
 
 - fixed clicks on the ground sometimes doing nothing or giving a smaller jump
