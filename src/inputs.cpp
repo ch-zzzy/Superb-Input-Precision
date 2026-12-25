@@ -16,6 +16,7 @@
 #include "Physics.hpp"
 #include "Prelude.hpp"
 #include "SIPlayerObject.hpp"
+#include "Watermark.hpp"
 
 using namespace subtickinputs;
 
@@ -228,6 +229,9 @@ class $modify(PlayLayer) {
 
 		if (config::modEnabled) config::applyClickSettings(this);
 
+		s_usedSubtickInputs = false;
+		s_usedVelocityUnrounding = false;
+
 		for (PlayerObject* player : {this->m_player1, this->m_player2}) {
 			if (!player) continue;
 
@@ -403,6 +407,7 @@ static void processInputs(float dt, bool processEntireQueue) {
 		processedCount++;
 
 		double ratio = quantizeRatio(std::clamp(rawRatio, 0.0, 1.0), inputSamplesPerTick);
+		if (ratio > 0.0) s_usedSubtickInputs = true;
 
 		for (auto& state : playerStates) {
 			if (state.m_player) {

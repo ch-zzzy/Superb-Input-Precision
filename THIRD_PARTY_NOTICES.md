@@ -4,7 +4,11 @@ Superb Input Precision includes code from the following projects.
 
 ## Click Between Frames
 
-Used in: `src/usevanilla.cpp` (window focus / pause detection in `CCEGLView::pollEvents`)
+Used in:
+
+- `src/use_vanilla.cpp` (window focus / pause detection in `CCEGLView::pollEvents`)
+- `src/watermark.cpp` (end screen watermark)
+
 Source: [CBF GitHub](https://github.com/theyareonit/Click-Between-Frames)
 
 MIT License

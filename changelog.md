@@ -4,6 +4,7 @@
 
 - wave no longer uses tick splitting, it now goes through the same corrections as every other gamemode (the trail is still accurate dw)
 - fixed movement being slightly off when clicking or letting go during a head hit, e.g. a ship holding up into a ceiling of blocks (except for F blocks, they're still not supported yet)
+- added a small watermark in the top right of the end screen, showing if SIP and/or velocity unrounding (VU) were used
 
 ## v1.0.0-prerelease.4
 

@@ -1,5 +1,6 @@
 #include "Config.hpp"
 #include "SIPlayerObject.hpp"
+#include "Watermark.hpp"
 #include "patches.hpp"
 
 using namespace subtickinputs;
@@ -34,6 +35,7 @@ $on_mod(Loaded) {
 
 void SIPlayerObject::setYVelocity(double velocity, int type) {
 	if (config::velocityUnroundingEnabled) {
+		s_usedVelocityUnrounding = true;
 		this->m_yVelocity = velocity;
 		return;
 	}
