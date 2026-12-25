@@ -43,9 +43,9 @@ Superb Input Precision takes a different approach. Vanilla still owns the physic
 
 Inputs fire at the most recent input sample (rate is customizable in mod settings) or immediately (if Instantaneous Inputs is enabled), and the corrections handle where the player should be.
 
-**Wave is the one exception:** because wave velocity is constant between inputs (no acceleration), tick splitting doesn't cause the displacement error above. So for wave, the tick is split at the input point, which is the most accurate (and simplest) option. Every other gamemode uses the corrections instead. This does mean that unlike vanilla, wave gets collision checks in between ticks.
+**Wave works the same way:** its velocity only depends on whether you're holding, so the velocity correction naturally comes out as 0, and the position correction does all the work. The corners of the wave trail are also moved to where each input really happened, since vanilla would put them at the start of the tick.
 
-> Note: if at least one player is wave, every input for that tick uses tick split method, even if the other player may not be wave.
+> Note: wave used to be the one exception. Before v1.0.0-prerelease.5, this mod did use tick splitting for wave, because its constant velocity means splitting doesn't cause the displacement error above. That's still true, but the corrections give the same movement without running per-tick logic in the middle of a tick, so there was no reason to keep an exception anymore.
 
 The result is subtick input precision that aims to stay as faithful to vanilla physics as possible.
 

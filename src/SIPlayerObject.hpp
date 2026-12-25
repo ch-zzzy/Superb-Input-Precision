@@ -12,15 +12,19 @@ class $modify(SIPlayerObject, PlayerObject) {
 		double m_yVelAdjustment = 0.0;
 		double m_predictedYVel = 0.0; // what m_yVelocity *should* be when m_yVelAdjustment gets applied
 
-		bool m_didSplit = false;
-		bool m_skipNextUpdate = false; // already moved during the other player's update this tick
-		float m_remainingRotationDelta = 0.0f;
-		CCPoint m_tickStartPosition;
-
 		// while sip processes an input, the subtick velocity goes through the same changes as m_yVelocity
 		bool m_trackingYVel = false;
 		double m_subtickYVel = 0.0;
 		double m_lastSeenYVel = 0.0; // m_yVelocity right after the last change the hooks saw
+
+		// m_vanillaInputPos is where the player was right before the last input this tick
+		// this is typically just the tick start pos as position doesn't get updated until PlayerObject::update runs
+		// but some inputs can write to the position immediately (e.g. a spider click)
+		CCPoint m_vanillaInputPos;
+
+		// m_subtickInputPos is where the player should've been at the moment of that input
+		// both of these are the tick start position if there hasn't been an input this tick
+		CCPoint m_subtickInputPos;
 	};
 
 	static void onModify(auto& self) {
@@ -33,7 +37,6 @@ class $modify(SIPlayerObject, PlayerObject) {
 	void flipGravity(bool flip, bool noEffects);
 	void redirectPlayerForce(float rotation, float modifier, float minimum, float maximum);
 	void setYVelocity(double velocity, int type);
-	void updateRotation(float dt);
 
 	void updateWithAdjustments(float dt);
 	void beginTrackingYVel(double subtickYVel);

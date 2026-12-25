@@ -2,7 +2,8 @@
 
 ## v1.0.0-prerelease.5
 
-- fixed inputs being slightly off during head hits, e.g. a ship holding up into a ceiling of blocks (except for F blocks, they're still not supported yet)
+- wave no longer uses tick splitting, it now goes through the same corrections as every other gamemode (the trail is still accurate dw)
+- fixed movement being slightly off when clicking or letting go during a head hit, e.g. a ship holding up into a ceiling of blocks (except for F blocks, they're still not supported yet)
 
 ## v1.0.0-prerelease.4
 

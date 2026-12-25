@@ -11,7 +11,7 @@ using namespace subtickinputs;
 static std::string getFrameForStreak(ShipStreak type, float time);
 
 // modified rewrite of PlayerObject::update
-// called on every tick that isn't split or vanilla
+// called on every tick that isn't vanilla
 // modification at line: 152
 void SIPlayerObject::updateWithAdjustments(float dt) {
 	auto dtModified = dt * 0.9f;

@@ -16,7 +16,6 @@
 #include "Physics.hpp"
 #include "Prelude.hpp"
 #include "SIPlayerObject.hpp"
-#include "SplitTick.hpp"
 
 using namespace subtickinputs;
 
@@ -229,16 +228,12 @@ class $modify(PlayLayer) {
 
 		if (config::modEnabled) config::applyClickSettings(this);
 
-		s_pendingSplitInputs.clear();
-
 		for (PlayerObject* player : {this->m_player1, this->m_player2}) {
 			if (!player) continue;
 
 			auto& playerFields = static_cast<SIPlayerObject*>(player)->m_fields;
 			playerFields->m_yVelAdjustment = 0.0;
 			playerFields->m_yDispAdjustment = 0.0;
-			playerFields->m_skipNextUpdate = false;
-			playerFields->m_didSplit = false;
 		}
 	}
 };
@@ -293,6 +288,9 @@ namespace {
 			}
 
 			m_accurateVel = m_player->m_yVelocity;
+
+			m_playerFields->m_vanillaInputPos = m_player->getPosition();
+			m_playerFields->m_subtickInputPos = m_playerFields->m_vanillaInputPos;
 		}
 
 		void advanceToInput(double ratio) {
@@ -309,6 +307,13 @@ namespace {
 			auto collidedYDisp =
 				collisions::getCollidedYDisplacement(m_player, m_accurateYDisp, segmentDt, elapsedPhysicsDt);
 			if (collidedYDisp) m_accurateYDisp = *collidedYDisp;
+
+			float xOffset = static_cast<float>(physics::getXDisplacement(m_player, elapsedPhysicsDt));
+			float yOffset = static_cast<float>(m_accurateYDisp);
+			CCPoint displacement = m_player->m_isSideways ? CCPoint(yOffset, xOffset) : CCPoint(xOffset, yOffset);
+
+			m_playerFields->m_vanillaInputPos = m_player->getPosition();
+			m_playerFields->m_subtickInputPos = m_playerFields->m_vanillaInputPos + displacement;
 
 			m_accurateVel = physics::advanceYVelocity(m_player, m_accurateVel, segmentDt, true);
 			m_lastRatio = ratio;
@@ -373,10 +378,6 @@ static void processInputs(float dt, bool processEntireQueue) {
 
 	bool isDual = playLayer->m_gameState.m_isDualMode;
 
-	// if at least one player is a wave, every input this tick is split (see player_tick.cpp),
-	// otherwise every input goes through the velocity/displacement adjustments below
-	bool splitThisTick = isSplittableWave(playLayer->m_player1) || (isDual && isSplittableWave(playLayer->m_player2));
-
 	auto* p1 = playLayer->m_player1;
 	auto* p2 = playLayer->m_player2;
 	if (p1 && !p1->isVanillaPlayer()) {
@@ -402,12 +403,6 @@ static void processInputs(float dt, bool processEntireQueue) {
 		processedCount++;
 
 		double ratio = quantizeRatio(std::clamp(rawRatio, 0.0, 1.0), inputSamplesPerTick);
-
-		if (splitThisTick && ratio > 0.0) {
-			// this is processed in SIPlayerObject::update in player_tick.cpp
-			s_pendingSplitInputs.push_back({.m_command = input, .m_ratio = ratio});
-			continue;
-		}
 
 		for (auto& state : playerStates) {
 			if (state.m_player) {
