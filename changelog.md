@@ -2,7 +2,7 @@
 
 ## v1.0.0-prerelease.5
 
--
+- fixed inputs being slightly off during head hits, e.g. a ship holding up into a ceiling of blocks (except for F blocks, they're still not supported yet)
 
 ## v1.0.0-prerelease.4
 

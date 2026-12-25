@@ -30,7 +30,7 @@ namespace subtickinputs::collisions {
 			GameObject* m_lastSnappedBlock;
 			double m_lastSnappedOffsetX;
 
-			bool m_didHitHead = false;
+			bool m_headHitFlippedGravity = false;
 		};
 	} // namespace
 
@@ -130,8 +130,8 @@ namespace subtickinputs::collisions {
 	static bool collideWithBlock(PlayerObject* player, GameObject* block, PlayerBlockCollisionState& playerState) {
 		if (player->m_isOnSlope || !player->m_potentialSlopeMap.empty()) return false;
 
-		// didHitHead can change how the next block collides
-		if (playerState.m_didHitHead) return false;
+		// a head hit with an F block flips gravity, which changes how the next block collides
+		if (playerState.m_headHitFlippedGravity) return false;
 
 		// moving blocks make the player snap from further inside them (by how fast they move) and change its velocity
 		CCPoint blockPos = block->getRealPosition();
@@ -169,14 +169,19 @@ namespace subtickinputs::collisions {
 		int lastTouchedBlockID = isUpsideDown ? player->m_prevCollisionBottom : player->m_prevCollisionTop;
 		bool wasTouchingBlock = block->m_uniqueID == lastTouchedBlockID;
 
-		// flying modes and ball (or any mode with these states) snap to both sides of a block,
+		// flying modes and ball (or any mode with these states) snap to either side of a block,
 		// everything else only to the side gravity pulls it into
-		bool snapsBothSides =
-			(player->isFlying() || player->m_isBall || player->m_stateHitHead > 0 || player->m_stateFlipGravity > 0) &&
-			!block->m_isPassable;
+		bool isEitherSideMode = player->isFlying() || player->m_isBall;
+		bool hasEitherSideState = player->m_stateHitHead > 0 || player->m_stateFlipGravity > 0;
+		bool snapsEitherSide = !block->m_isPassable && (isEitherSideMode || hasEitherSideState);
 
-		bool snapsOnTop = (!isUpsideDown || snapsBothSides) && cameFromAbove;
-		bool snapsUnder = !snapsOnTop && (isUpsideDown || snapsBothSides) && (cameFromBelow || wasTouchingBlock);
+		// D block is m_stateDartSlide > 0
+		bool canSnap = !player->m_isDart || player->m_stateDartSlide > 0;
+		bool canSnapOnTop = canSnap && (!isUpsideDown || snapsEitherSide);
+		bool canSnapUnder = canSnap && (isUpsideDown || snapsEitherSide);
+
+		bool snapsOnTop = canSnapOnTop && cameFromAbove;
+		bool snapsUnder = !snapsOnTop && canSnapUnder && (cameFromBelow || wasTouchingBlock);
 
 		if (!snapsOnTop && !snapsUnder) {
 			if (block->m_isPassable) return true;
@@ -204,7 +209,9 @@ namespace subtickinputs::collisions {
 			isBlockOnHeadSide = topEdge >= blockTop || lastTopEdge >= blockTop;
 		}
 
-		playerState.m_didHitHead = isBlockOnHeadSide;
+		// F block is m_stateFlipGravity > 0
+		playerState.m_headHitFlippedGravity = isBlockOnHeadSide && player->m_stateFlipGravity > 0;
+
 		return true;
 	}
 
@@ -235,7 +242,7 @@ namespace subtickinputs::collisions {
 	// nullopt for a tick it can't predict yet
 	static std::optional<float> getCollidedY(
 		PlayerObject* player, const CCPoint& lastPos, const CCPoint& pos, double yVelocity) {
-		if (player->m_isDart || player->m_isSideways || player->m_isPlatformer) return std::nullopt;
+		if (player->m_isSideways || player->m_isPlatformer) return std::nullopt;
 
 		// left of x = -30, vanilla either pushes the player back or marks it out of bounds
 		if (pos.x < -30.0f) return std::nullopt;
@@ -251,7 +258,7 @@ namespace subtickinputs::collisions {
 		GJBaseGameLayer* gameLayer = player->m_gameLayer;
 		GJGameState& gameState = gameLayer->m_gameState;
 
-		// "portal bounds" are the floor and ceiling that ship, ufo, ball, spider, and swing (and anything in dual)
+		// "portal bounds" are the floor and ceiling that ship, ball, ufo, wave, spider, and swing (and anything in dual)
 		// get instead of the level floor, unless free mode is on
 		bool usesPortalBounds = (player->usingWallLimitedMode() || gameState.m_isDualMode) && !gameState.m_isFreeMode;
 

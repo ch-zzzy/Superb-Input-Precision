@@ -23,7 +23,7 @@ namespace subtickinputs::physics {
 	double getUfoJumpYVelocity(PlayerObject* player, double yVel);
 
 	// the yvel after scaledDt worth (could be a fraction of a tick) of what PlayerObject::update does,
-	// given the player's current state
+	// given the player's current state (does not cover platformer)
 	// subtick velocities are never rounded, regardless of velocity unrounding settings
 	double advanceYVelocity(PlayerObject* player, double yVel, float scaledDt, bool isSubtickVelocity);
 
