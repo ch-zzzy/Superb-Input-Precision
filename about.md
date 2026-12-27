@@ -1,10 +1,38 @@
 # Superb Input Precision
 
-## What does it do?
+Makes your clicks count at the moment you actually clicked, instead of at the start of the tick.
 
-This mod lets your inputs register at a higher precision than vanilla, while still aiming to replicate its physics. (See the GitHub README for an explanation of how CBF and CBS affect physics, and how this mod works.)
+## How is it different from CBF and CBS?
 
-Please note: while the goal is vanilla-accurate physics, higher input precision beyond what Click Between Steps offers is not vanilla, and likely never will be unless RobTop updates it again. As such, there is also no objective "correct" way to achieve higher input precision. Even RobTop's CBS uses the same method as CBF, so one may argue that CBF is more vanilla than SIP. This mod may be considered cheating, so use at your own risk.
+There are two steps to this:
+
+1. Work out **when** you clicked.
+2. **Do something** with that info.
+
+SIP, syzzi's Click Between Frames, and RobTop's Click Between Steps all do the first step in pretty much the same way. The second step is where they differ:
+
+- **CBF and CBS** split the tick into smaller ones, which slightly changes the physics.
+- **SIP** runs one normal tick, then corrects your position and velocity to match when you clicked.
+
+This avoids the small position errors that splitting a tick can cause.
+
+For the full explanation, see the [GitHub README](https://github.com/ch-zzzy/Superb-Input-Precision).
+
+## Is it better than CBF?
+
+That's subjective. SIP aims to stay close to vanilla physics, but CBF uses the same method as RobTop's own CBS, so one may argue that CBF is the more vanilla one.
+
+## Is it cheating?
+
+Input precision beyond what CBS offers isn't vanilla, and most likely never will be unless RobTop updates it again, so this mod may be considered cheating.
+
+As of December 2026, it isn't allowed on Pointercrate, AREDL, or GDL. This may change, so check the rules of your list before using it for a completion.
+
+When you beat a level, a small watermark in the top right of the end screen shows if SIP was used.
+
+## Which settings should I use?
+
+The defaults are fine. Input Refresh Rate only exists if you want to *limit* how precise your clicks are. It has nothing to do with the game's tick rate.
 
 ## Future plans
 

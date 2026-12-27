@@ -1,0 +1,35 @@
+name: Publish to Geode Index
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  publish:
+    if: startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Get Geode publishing token
+        id: auth
+        run: |
+          OIDC=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.geode-sdk.org" | jq -r .value)
+          TOKEN=$(curl -sf -X POST https://api.geode-sdk.org/v1/oidc/exchange \
+            -H "Content-Type: application/json" \
+            -d "{\"token\":\"$OIDC\",\"mod_id\":\"chizz.superb-input-precision\"}" | jq -r .payload)
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+
+      - name: Submit version
+        run: |
+          curl -s --fail-with-body -X POST https://api.geode-sdk.org/v1/mods/chizz.superb-input-precision/versions \
+            -H "Authorization: Bearer ${{ steps.auth.outputs.token }}" \
+            -H "Content-Type: application/json" \
+            -d "{\"download_link\":\"https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/chizz.superb-input-precision.geode\"}"

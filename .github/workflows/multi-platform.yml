@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - '**'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -33,8 +38,58 @@ jobs:
     name: Merge
     runs-on: ubuntu-latest
     needs: ['build']
+    permissions:
+      contents: write
+      actions: write
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
 
     steps:
       - uses: geode-sdk/build-geode-mod-docker/merge@v1
+        id: merge
         with:
           upload: true
+
+      - name: Update nightly
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          OUT: ${{ steps.merge.outputs.build-output }}
+        run: |
+          NOTES="Latest build from commit $GITHUB_SHA. May be broken. When the full version comes out, reinstall the mod to switch to it."
+
+          if ! gh release view nightly > /dev/null 2>&1; then
+            gh release create nightly --prerelease --target "$GITHUB_SHA" --title "Nightly" --notes "$NOTES"
+          fi
+
+          gh release upload nightly "$OUT"/*.geode --clobber
+          gh release edit nightly --notes "$NOTES"
+
+          if ! gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true; then
+            echo "::warning::couldn't move the nightly tag, fix it with: git push -f origin master:refs/tags/nightly"
+          fi
+
+      - name: Draft release
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+        env:
+          OUT: ${{ steps.merge.outputs.build-output }}
+        run: |
+          VERSION=$(gh api "repos/$GH_REPO/contents/mod.json?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw" | jq -r .version)
+
+          TAG="${VERSION/-prerelease./-pr.}"
+
+          PRERELEASE=false
+          if [[ "$TAG" == *-* ]]; then PRERELEASE=true; fi
+
+          IS_DRAFT=$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null || true)
+
+          if [ "$IS_DRAFT" = "false" ]; then
+            echo "::error::$TAG is already released, raise the version in mod.json first"
+            exit 1
+          elif [ "$IS_DRAFT" = "true" ]; then
+            gh release upload "$TAG" "$OUT"/*.geode --clobber
+            gh release edit "$TAG" --target "$GITHUB_SHA"
+          else
+            gh release create "$TAG" "$OUT"/*.geode --draft --prerelease="$PRERELEASE" --target "$GITHUB_SHA" --title "$TAG" --notes ""
+          fi

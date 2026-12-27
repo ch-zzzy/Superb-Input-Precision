@@ -1,5 +1,5 @@
 {
-	"geode": "6.1.0",
+	"geode": "6.2.0",
 	"gd": {
 		"win": "2.2091",
 		"android": "2.2091",
@@ -32,7 +32,7 @@
 		},
 		"input-hz": {
 			"name": "Input Refresh Rate (Hz)",
-			"description": "How frequently the game checks for your input. Higher values = more responsive/precise. Set to 240 for vanilla click-on-steps behavior, 480 for CBS equivalent, or use \"Instantaneous Inputs\" for CBF behavior.",
+			"description": "Limits how precisely your clicks are timed. This only affects timing, not physics. 240 = same timing as Click On Steps, 480 = same timing as CBS. This setting is ignored if Instantaneous Inputs is on. (which has the same timing as syzzi's CBF)",
 			"type": "float",
 			"default": 240,
 			"min": 240,
@@ -45,7 +45,7 @@
 		},
 		"instant-inputs": {
 			"name": "Instantaneous Inputs",
-			"description": "Whether to apply inputs immediately, overriding the input refresh rate.",
+			"description": "Uses the exact time of each click, with no limit. Recommended.",
 			"type": "bool",
 			"default": true
 		},
