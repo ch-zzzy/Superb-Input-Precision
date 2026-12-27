@@ -31,11 +31,13 @@ The problem is that tick splitting doesn't reproduce vanilla physics exactly for
 Total:\
 `dy = -0.00436579419375 + (-0.0339561770625) = -0.03832197125625`
 
-The velocity ends up the same, but the position doesn't. The split tick falls about `0.0102` units less than vanilla. This comes from gravity being applied to velocity before displacement in each subtick. Splitting one tick into two smaller ones changes the intermediate velocity, which changes the total displacement. The error varies with split position and can accumulate. (Note: in actuality, velocity is rounded to 3 decimal places. For the sake of "simplicity" I used the full non-rounded values here. In game the disparity may be even worse, since every subtick gets rounded separately.)
+The velocity ends up the same, but the position doesn't. The split tick falls about `0.0102` units less than vanilla. This comes from gravity being applied to velocity before displacement in each subtick. Splitting one tick into two smaller ones changes the intermediate velocity, which changes the total displacement. The error varies with split position and can accumulate.
+
+> Note: in actuality, velocity is rounded to 3 decimal places. For the sake of "simplicity" I used the full non-rounded values here. In game the disparity may be even worse, since every subtick gets rounded separately.
 
 Tick splitting also runs collision checks and other per-tick logic in the middle of a tick, which vanilla never does.
 
-### Frame shift (Also known as "CBF shift")
+### X position shift (also known as "CBF shift" or "frame shift")
 
 Tick splitting also shifts your X position, for a completely different reason. This one isn't about gravity, it's just rounding.
 
@@ -51,13 +53,13 @@ For example, at 1x speed you move about `1.29825` units per tick. Starting at x 
 - Subtick 1 (30%): `20000 + 0.389475 = 20000.389475`, stored as `20000.388671875`
 - Subtick 2 (70%): `20000.388671875 + 0.908775 = 20001.297446875`, stored as `20001.296875`
 
-That's `0.001953125` units behind vanilla. It depends on where the split is, though. Splitting at 35% instead happens to end up in the exact same spot as vanilla.
+That's `0.001953125` units behind vanilla. It depends on where the split is, though. A split at 35% just happens to end up in the exact same spot as vanilla.
 
-The difference is tiny, but although landing on a block resets your Y position, there's usually nothing that resets your X position. So it carries over for the rest of the attempt, and more inputs can add to it. Vanilla has rounding errors too, but it moves you by the same amount every tick, so they're the same in every attempt.
+The difference is tiny, but although landing on a block resets your Y position, there's usually nothing that resets your X position. So it carries over for the rest of the attempt, and more inputs can add to it. Vanilla has rounding errors too, but it always moves you in the same whole ticks, so you get the exact same errors every attempt. With tick splitting, they depend on exactly when you click, so they're a little different each time.
 
 ## How it works
 
-Superb Input Precision takes a different approach. Vanilla still owns the physics and runs exactly one normal tick at a time. Inputs are still processed at the start of the tick like vanilla, and then the mod corrects the result. Since the player still only moves once per tick, X gets rounded exactly like it does in vanilla, so there's no frame shift.
+Superb Input Precision takes a different approach. Vanilla still owns the physics and runs exactly one normal tick at a time. Inputs are still processed at the start of the tick like vanilla, and then the mod corrects the result. Since the player still only moves once per tick, X gets rounded exactly like it does in vanilla, so there's no X position shift.
 
 - **Y position correction:** vanilla runs the input at the start of the tick, so the player moves as if the input had already happened for the whole tick. For the part of the tick before the input, you should still have been moving with the pre-input state, so your Y position is adjusted by the difference between how far you'd move with the pre-input and post-input state. For inputs that set your velocity (like a cube jump), that means moving with your old velocity instead of the new jump velocity up until the input time. For inputs that change acceleration (like holding or releasing in ship), the velocity carries through, so the difference comes from using the pre-input *gravity* up until the input time. Inputs that change how you move entirely, like dash orbs, use that movement instead. If an input teleports you (spider, spider orbs, teleport orbs), the movement before it is dropped, since the teleport overwrites your position anyway. With several inputs in one tick, each one adds its own piece of the correction.
 
@@ -69,7 +71,7 @@ Inputs fire at the most recent input sample (rate is customizable in mod setting
 
 **Wave works the same way:** its velocity only depends on whether you're holding, so the velocity correction naturally comes out as 0, and the position correction does all the work. The corners of the wave trail are also moved to where each input really happened, since vanilla would put them at the start of the tick.
 
-> Note: wave used to be the one exception. Before v1.0.0-prerelease.5, this mod did use tick splitting for wave, because its constant velocity means splitting doesn't cause the displacement error from gravity. It still caused frame shift though, and ran per-tick logic in the middle of a tick. The corrections give the same movement without either of those, so there was no reason to keep an exception anymore.
+> Note: wave used to be the one exception. Before v1.0.0-prerelease.5, this mod did use tick splitting for wave, because its constant velocity means splitting doesn't cause the displacement error from gravity. It still caused the X position shift though, and ran per-tick logic in the middle of a tick. The corrections give the same movement without either of those, so there was no reason to keep an exception anymore.
 
 The result is subtick input precision that aims to stay as faithful to vanilla physics as possible.
 
