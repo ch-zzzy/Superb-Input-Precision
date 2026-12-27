@@ -63,12 +63,15 @@ jobs:
             gh release create nightly --prerelease --target "$GITHUB_SHA" --title "Nightly" --notes "$NOTES"
           fi
 
+          trap 'gh release edit nightly --draft=false' EXIT
+          gh release edit nightly --draft
           gh release upload nightly "$OUT"/*.geode --clobber
-          gh release edit nightly --notes "$NOTES"
 
           if ! gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true; then
             echo "::warning::couldn't move the nightly tag, fix it with: git push -f origin master:refs/tags/nightly"
           fi
+
+          gh release edit nightly --draft=false --notes "$NOTES"
 
       - name: Draft release
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
