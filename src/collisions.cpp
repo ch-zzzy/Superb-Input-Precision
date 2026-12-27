@@ -14,12 +14,6 @@ using namespace subtickinputs;
 
 namespace subtickinputs::collisions {
 
-	// GameObject::getObjectRect, but for a given position
-	static CCRect getPlayerRect(PlayerObject* player, const CCPoint& pos) {
-		CCSize size = player->getObjectRect().size;
-		return CCRect(pos.x - (size.width / 2.0f), pos.y - (size.height / 2.0f), size.width, size.height);
-	}
-
 	namespace {
 		// the player's state during the solid block collision loop
 		struct PlayerBlockCollisionState {
@@ -28,6 +22,9 @@ namespace subtickinputs::collisions {
 			const CCPoint m_lastPos;
 			CCPoint m_pos;
 			double m_yVelocity;
+
+			// copy of the player's m_groundYVelocity, the y velocity of the block they're standing on
+			double m_groundYVelocity;
 
 			// m_lastSnappedBlock and m_lastSnappedOffsetX are copies of the player's m_objectSnappedTo and m_snapDistance
 			GameObject* m_lastSnappedBlock;
@@ -173,22 +170,39 @@ namespace subtickinputs::collisions {
 
 	// PlayerObject::collidedWithObjectInternal
 	// false for a block it can't predict yet
-	static bool collideWithBlock(PlayerObject* player, GameObject* block, PlayerBlockCollisionState& playerState) {
+	static bool collideWithBlock(
+		PlayerObject* player, GameObject* block, PlayerBlockCollisionState& playerState, float physicsDt) {
 		if (player->m_isOnSlope || !player->m_potentialSlopeMap.empty()) return false;
 
 		// a head hit with an F block flips gravity, which changes how the next block collides
 		if (playerState.m_headHitFlippedGravity) return false;
 
-		// moving blocks make the player snap from further inside them (by how fast they move) and change its velocity
 		CCPoint blockPos = block->getRealPosition();
 		CCPoint lastBlockPos = block->getLastPosition();
-		bool blockIsMoving = blockPos.x != lastBlockPos.x || blockPos.y != lastBlockPos.y;
-		if (blockIsMoving) return false;
+
+		// how much the block grew on each side since the last tick
+		float blockGrewY = block->getScalePosDelta().y;
+		bool blockIsAbovePlayer = blockPos.y > playerState.m_pos.y;
+
+		// growing moves the block's edges but not its center, so vanilla shifts the last center to make up for it
+		// that way blockMovedY is how far the edge facing the player moved
+		float lastBlockY = lastBlockPos.y;
+		lastBlockY += blockIsAbovePlayer ? blockGrewY : -blockGrewY;
+
+		// vanilla ignores the edge moving if the block's center didn't move, probably a bug
+		float blockMovedY = 0.0f;
+		if (blockPos != lastBlockPos) blockMovedY = blockPos.y - lastBlockY;
+
+		// vanilla only cares about a block's speed when it's moving towards the player's feet
+		bool blockMovesTowardsFeet = blockMovedY * player->flipMod() > 0.0f;
+		float blockYVelocity = blockMovesTowardsFeet ? blockMovedY / physicsDt : 0.0f;
+		if (blockMovesTowardsFeet) playerState.m_groundYVelocity = blockYVelocity;
 
 		// how far into the block the player can be and still get snapped out instead of dying
 		double margin = 10.0;
 		if (player->m_stateScale > 0) margin = 15.0;
 		if (player->isFlying()) margin = 6.0;
+		margin += std::abs(blockYVelocity);
 
 		float halfHitboxHeight = player->getObjectRect().size.height * 0.5f;
 		double movedY = playerState.m_pos.y - playerState.m_lastPos.y;
@@ -238,21 +252,45 @@ namespace subtickinputs::collisions {
 			return !innerRect.intersectsRect(blockRect);
 		}
 
-		// moving down away from the bottom or up away from the top of a still block does nothing
-		bool isMovingAwayFromBlock = snapsOnTop ? playerState.m_yVelocity > 0.0 : playerState.m_yVelocity < 0.0;
-		if (isMovingAwayFromBlock) return true;
-
-		double snappedY = snapsOnTop ? blockTop + halfHitboxHeight : blockBottom - halfHitboxHeight;
-
-		playerState.m_pos.y = static_cast<float>(snappedY);
-		if (player->isInNormalMode()) nudgeXToBlock(player, block, playerState);
-		playerState.m_yVelocity = 0.0;
-
 		bool isBlockOnHeadSide;
 		if (!isUpsideDown) {
 			isBlockOnHeadSide = blockBottom >= bottomEdge || blockBottom >= lastBottomEdge;
 		} else {
 			isBlockOnHeadSide = topEdge >= blockTop || lastTopEdge >= blockTop;
+		}
+
+		double snappedY = snapsOnTop ? blockTop + halfHitboxHeight : blockBottom - halfHitboxHeight;
+
+		// which way the block pushes the player out, up or down
+		int pushDirection = snapsOnTop ? 1 : -1;
+
+		bool isMovingAwayFromBlock = playerState.m_yVelocity * pushDirection > 0.0;
+		bool blockIsTooFast = std::abs(blockYVelocity) > 5.0f;
+
+		if (isMovingAwayFromBlock && !blockIsTooFast) {
+			// moving away from a block does nothing, unless the block is moving the same way
+			bool blockMovesSameWay = blockMovedY * pushDirection > 0.0f;
+			if (!blockMovesSameWay) return true;
+
+			// the block pushes the player at this velocity, unless they're already moving away faster
+			double pushYVelocity = playerState.m_groundYVelocity;
+			if (isBlockOnHeadSide) pushYVelocity += pushDirection;
+
+			bool isFasterThanPush = playerState.m_yVelocity * pushDirection > pushYVelocity * pushDirection;
+			double newYVelocity = isFasterThanPush ? playerState.m_yVelocity : pushYVelocity;
+
+			playerState.m_pos.y = static_cast<float>(snappedY);
+			playerState.m_yVelocity = physics::roundVelocity(newYVelocity);
+		} else {
+			playerState.m_pos.y = static_cast<float>(snappedY);
+			if (player->isInNormalMode()) nudgeXToBlock(player, block, playerState);
+
+			// flying modes get the velocity of a ceiling that's moving away from them for a tick
+			// so they can keep up with it
+			bool matchesBlockVelocity = isBlockOnHeadSide && blockMovesTowardsFeet && player->isFlying();
+			playerState.m_yVelocity = matchesBlockVelocity ? physics::roundVelocity(blockYVelocity) : 0.0;
+
+			if (!isBlockOnHeadSide) playerState.m_groundYVelocity = blockYVelocity;
 		}
 
 		// F block is m_stateFlipGravity > 0
@@ -261,9 +299,15 @@ namespace subtickinputs::collisions {
 		return true;
 	}
 
+	// GameObject::getObjectRect, but for a given position
+	static CCRect getPlayerRect(PlayerObject* player, const CCPoint& pos) {
+		CCSize size = player->getObjectRect().size;
+		return CCRect(pos.x - (size.width / 2.0f), pos.y - (size.height / 2.0f), size.width, size.height);
+	}
+
 	// GJBaseGameLayer::checkCollisions' solid block loop
 	// false when any block in it can't be predicted yet
-	static bool collideWithBlocks(PlayerObject* player, PlayerBlockCollisionState& playerState) {
+	static bool collideWithBlocks(PlayerObject* player, PlayerBlockCollisionState& playerState, float physicsDt) {
 		CCArray* blocks = player->m_gameLayer->staticObjectsInRect(getPlayerRect(player, playerState.m_pos), true);
 
 		// vanilla checks them in reverse, re-reading the player's hitbox after each one
@@ -276,7 +320,7 @@ namespace subtickinputs::collisions {
 			bool isTouchingBlock = getPlayerRect(player, playerState.m_pos).intersectsRect(block->getObjectRect());
 			if (!isTouchingBlock) continue;
 
-			if (!collideWithBlock(player, block, playerState)) return false;
+			if (!collideWithBlock(player, block, playerState, physicsDt)) return false;
 		}
 
 		return true;
@@ -287,7 +331,7 @@ namespace subtickinputs::collisions {
 	// given where PlayerObject::update moved it from and to, and the y velocity it left the player with
 	// nullopt for a tick it can't predict yet
 	static std::optional<float> getCollidedY(
-		PlayerObject* player, const CCPoint& lastPos, const CCPoint& pos, double yVelocity) {
+		PlayerObject* player, const CCPoint& lastPos, const CCPoint& pos, double yVelocity, float physicsDt) {
 		if (player->m_isSideways || player->m_isPlatformer) return std::nullopt;
 
 		// left of x = -30, vanilla either pushes the player back or marks it out of bounds
@@ -403,24 +447,25 @@ namespace subtickinputs::collisions {
 			.m_lastPos = lastPos,
 			.m_pos = CCPoint(pos.x, currentY),
 			.m_yVelocity = yVelocity,
+			.m_groundYVelocity = player->m_groundYVelocity,
 			.m_lastSnappedBlock = player->m_objectSnappedTo,
 			.m_lastSnappedOffsetX = player->m_snapDistance,
 		};
 
-		if (!collideWithBlocks(player, playerState)) return std::nullopt;
+		if (!collideWithBlocks(player, playerState, physicsDt)) return std::nullopt;
 		return playerState.m_pos.y;
 	}
 
 	std::optional<double> getCollidedYDisplacement(
-		PlayerObject* player, double yDisp, float scaledDt, float physicsDt) {
-		float xOffset = static_cast<float>(physics::getXDisplacement(player, physicsDt));
+		PlayerObject* player, double yDisp, float segmentDt, float elapsedPhysicsDt, float physicsDt) {
+		float xOffset = static_cast<float>(physics::getXDisplacement(player, elapsedPhysicsDt));
 		float yOffset = static_cast<float>(yDisp);
 
 		CCPoint lastPos = player->getPosition();
 		CCPoint pos = lastPos + CCPoint(xOffset, yOffset);
-		double yVelocity = physics::advanceYVelocity(player, player->m_yVelocity, scaledDt, false);
+		double yVelocity = physics::advanceYVelocity(player, player->m_yVelocity, segmentDt, false);
 
-		auto collidedY = getCollidedY(player, lastPos, pos, yVelocity);
+		auto collidedY = getCollidedY(player, lastPos, pos, yVelocity, physicsDt);
 		if (!collidedY) return std::nullopt;
 
 		// this minimizes floating point errors since yDisp is a double but positions are floats
@@ -437,7 +482,7 @@ class $modify(GJBaseGameLayer) {
 
 		CCPoint lastPos = player->getLastPosition();
 		CCPoint pos = player->getPosition();
-		auto predictedY = collisions::getCollidedY(player, lastPos, pos, player->m_yVelocity);
+		auto predictedY = collisions::getCollidedY(player, lastPos, pos, player->m_yVelocity, dt);
 
 		bool wasOnGround = player->m_isOnGround;
 

@@ -308,8 +308,8 @@ namespace {
 
 			m_accurateYDisp += segment * m_preDisp;
 
-			auto collidedYDisp =
-				collisions::getCollidedYDisplacement(m_player, m_accurateYDisp, segmentDt, elapsedPhysicsDt);
+			auto collidedYDisp = collisions::getCollidedYDisplacement(
+				m_player, m_accurateYDisp, segmentDt, elapsedPhysicsDt, m_physicsDt);
 			if (collidedYDisp) m_accurateYDisp = *collidedYDisp;
 
 			float xOffset = static_cast<float>(physics::getXDisplacement(m_player, elapsedPhysicsDt));

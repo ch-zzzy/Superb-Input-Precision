@@ -10,6 +10,7 @@ namespace subtickinputs::collisions {
 
 	// what the net y displacement would be after collisions, given a proposed yDisp from the start of the tick
 	// nullopt for a tick it can't predict yet
-	std::optional<double> getCollidedYDisplacement(PlayerObject* player, double yDisp, float scaledDt, float physicsDt);
+	std::optional<double> getCollidedYDisplacement(
+		PlayerObject* player, double yDisp, float segmentDt, float elapsedPhysicsDt, float physicsDt);
 
 } // namespace subtickinputs::collisions
