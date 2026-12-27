@@ -91,5 +91,12 @@ jobs:
             gh release upload "$TAG" "$OUT"/*.geode --clobber
             gh release edit "$TAG" --target "$GITHUB_SHA"
           else
-            gh release create "$TAG" "$OUT"/*.geode --draft --prerelease="$PRERELEASE" --target "$GITHUB_SHA" --title "$TAG" --notes ""
+            NOTES=$(gh api "repos/$GH_REPO/contents/changelog.md?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw" |
+              tr -d '\r' | awk -v heading="## $VERSION" '/^## /{found = ($0 == heading); next} found')
+
+            if [ -z "$NOTES" ]; then echo "::warning::changelog.md has nothing for $VERSION"; fi
+
+            NOTES="$NOTES"$'\n\n'"If you were using a nightly, reinstall the mod in Geode to switch to this version."
+
+            gh release create "$TAG" "$OUT"/*.geode --draft --prerelease="$PRERELEASE" --target "$GITHUB_SHA" --title "$TAG" --notes "$NOTES"
           fi

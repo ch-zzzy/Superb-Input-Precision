@@ -1,8 +1,11 @@
 #include "Collisions.hpp"
 
 #include <Geode/modify/GJBaseGameLayer.hpp>
+#include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <optional>
+#include <vector>
 
 #include "Config.hpp"
 #include "Physics.hpp"
@@ -33,6 +36,49 @@ namespace subtickinputs::collisions {
 			bool m_headHitFlippedGravity = false;
 		};
 	} // namespace
+
+	// vanilla splits the level into a grid of chunks (it calls them sections), each with its own list of objects
+	// and only checks the player against objects in its chunk and surrounding chunks (including diagonals)
+	// this gets those objects, in the order GJBaseGameLayer::checkCollisions goes through them
+	static std::vector<GameObject*> getNearbyObjects(GJBaseGameLayer* gameLayer, const CCPoint& playerPos) {
+		// you don't wanna see what these types are 😂
+		auto& chunkGrid = gameLayer->m_nonEffectObjects;
+		auto& objectCountGrid = gameLayer->m_nonEffectObjectsSizes;
+
+		constexpr float MAX_POS = 10'000'000.0f; // vanilla's own limit
+		int chunkXIndex = static_cast<int>(std::clamp(playerPos.x, 0.0f, MAX_POS) * gameLayer->m_sectionXFactor);
+		int chunkYIndex = static_cast<int>(std::clamp(playerPos.y, 0.0f, MAX_POS) * gameLayer->m_sectionYFactor);
+
+		std::vector<GameObject*> nearbyObjects;
+
+		for (int xIndex : {chunkXIndex - 1, chunkXIndex, chunkXIndex + 1}) {
+			bool indexIsInLevel = xIndex >= 0 && xIndex < static_cast<int>(chunkGrid.size());
+			if (!indexIsInLevel || !chunkGrid[xIndex]) continue;
+
+			auto& gridColumn = *chunkGrid[xIndex];
+
+			for (int yIndex : {chunkYIndex - 1, chunkYIndex, chunkYIndex + 1}) {
+				bool indexIsInColumn = yIndex >= 0 && yIndex < static_cast<int>(gridColumn.size());
+				if (!indexIsInColumn || !gridColumn[yIndex]) continue;
+
+				auto& chunk = *gridColumn[yIndex];
+
+				// vanilla never shrinks a chunk's list, it only lowers this count, so anything past it is an old leftover
+				int objectCount = objectCountGrid[xIndex]->at(yIndex);
+				for (int i = 0; i < objectCount; i++) {
+					nearbyObjects.push_back(chunk[i]);
+				}
+			}
+		}
+
+		// objects with the extended collision setting aren't in any chunk (they go in m_calcNonEffectObjects)
+		// vanilla checks them no matter where the player is
+		for (int i = 0; i < gameLayer->m_calcNonEffectObjectsSize; i++) {
+			nearbyObjects.push_back(gameLayer->m_calcNonEffectObjects[i]);
+		}
+
+		return nearbyObjects;
+	}
 
 	// PlayerObject::checkSnapJumpToObject, which only moves x (the "nudge") but it can affect the y snapping indirectly
 	// note: everything in this file that uses the term "snap" refers to the player's *y* getting snapped to some surface
@@ -393,7 +439,14 @@ class $modify(GJBaseGameLayer) {
 		CCPoint pos = player->getPosition();
 		auto predictedY = collisions::getCollidedY(player, lastPos, pos, player->m_yVelocity);
 
+		bool wasOnGround = player->m_isOnGround;
+
 		int result = GJBaseGameLayer::checkCollisions(player, dt, ignoreDamage);
+
+		bool isJumping = player->m_yVelocity * player->flipMod() > 0.0;
+		if (!wasOnGround && player->m_isOnGround && isJumping) {
+			log::debug("on ground while jumping, yVel: {}, y: {}", player->m_yVelocity, player->getPositionY());
+		}
 
 		float actualY = player->getPositionY();
 		if (predictedY && *predictedY != actualY) {
