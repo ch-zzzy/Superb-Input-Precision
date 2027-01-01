@@ -516,8 +516,13 @@ class $modify(GJBaseGameLayer) {
 		float actualY = player->getPositionY();
 		if (predictedState && predictedState->m_pos.y != actualY) {
 			int playerNumber = player->isPlayer1() ? 1 : 2;
-			log::debug("collision mismatch p{}: predicted y: {}, actual y: {}, pre-collisions y: {}, last tick y: {}",
-				playerNumber, predictedState->m_pos.y, actualY, pos.y, lastPos.y);
+			log::debug("p{} collision mismatch:", playerNumber);
+
+			log::NestScope nest;
+			log::debug("predicted y: {}", predictedState->m_pos.y);
+			log::debug("actual y: {}", actualY);
+			log::debug("pre-collisions y: {}", pos.y);
+			log::debug("last tick y: {}", lastPos.y);
 		}
 
 		return result;

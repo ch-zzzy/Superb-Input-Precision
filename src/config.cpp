@@ -7,9 +7,9 @@
 using namespace subtickinputs;
 
 template <typename T>
-static void settingInit(T& settingVar, const std::string& settingKey, auto listenerCallback) {
-	settingVar = Mod::get()->getSettingValue<T>(settingKey);
-	listenForSettingChanges<T>(settingKey, listenerCallback);
+static void settingInit(const std::string& settingKey, auto applySetting) {
+	applySetting(Mod::get()->getSettingValue<T>(settingKey));
+	listenForSettingChanges<T>(settingKey, applySetting);
 }
 
 void subtickinputs::config::applyClickSettings(PlayLayer* playLayer) {
@@ -36,18 +36,20 @@ void subtickinputs::config::applyClickSettings(PlayLayer* playLayer) {
 }
 
 $on_mod(Loaded) {
-	settingInit(config::modEnabled, "mod-enabled", [](bool val) {
+	settingInit<bool>("mod-enabled", [](bool val) {
 		config::modEnabled = val;
 		config::applyClickSettings(PlayLayer::get());
 	});
 
-	settingInit(config::inputHz, "input-hz", [](double val) { config::inputHz = val; });
+	settingInit<double>("input-hz", [](double val) { config::inputHz = val; });
 
-	settingInit(config::instantInputsEnabled, "instant-inputs", [](bool val) { config::instantInputsEnabled = val; });
+	settingInit<bool>("instant-inputs", [](bool val) { config::instantInputsEnabled = val; });
 
-	settingInit(config::debugModeEnabled, "debug-mode", [](bool val) { config::debugModeEnabled = val; });
+	settingInit<bool>("debug-mode", [](bool val) {
+		config::debugModeEnabled = val;
+		Mod::get()->setLogLevel(val ? Severity::Debug : Severity::Info);
+	});
 
 	// might remove this someday for compatiblity and just check if velocity unrounding mod is enabled
-	settingInit(config::velocityUnroundingEnabled, "velocity-unrounding",
-		[](bool val) { config::velocityUnroundingEnabled = val; });
+	settingInit<bool>("velocity-unrounding", [](bool val) { config::velocityUnroundingEnabled = val; });
 }

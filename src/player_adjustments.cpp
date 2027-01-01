@@ -155,12 +155,13 @@ void SIPlayerObject::updateWithAdjustments(float dt) {
 
 		bool adjustmentChangesPos = static_cast<float>(adjustedYOffset) != static_cast<float>(yOffset);
 		if (adjustmentChangesPos) {
-			if (config::debugModeEnabled) {
-				log::debug("vanilla ypos displacement (double): {}", yOffset);
-				log::debug("true vanilla ypos displacement (float): {}", static_cast<float>(yOffset));
-				log::debug("m_yDispAdjustment: {}", yDispAdjustment);
-				log::debug("total ypos displacement: {}", static_cast<float>(adjustedYOffset));
-			}
+			log::debug("applied displacement adjustment:");
+
+			log::NestScope nest;
+			log::debug("vanilla displacement (double): {}", yOffset);
+			log::debug("vanilla displacement (float): {}", static_cast<float>(yOffset));
+			log::debug("m_yDispAdjustment: {}", yDispAdjustment);
+			log::debug("total displacement: {}", static_cast<float>(adjustedYOffset));
 
 			yOffset = adjustedYOffset;
 		}

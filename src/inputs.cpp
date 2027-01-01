@@ -283,10 +283,12 @@ namespace {
 				bool matchesPrediction = std::abs(actualYVel - predictedYVel) < TOLERANCE;
 				if (matchesPrediction) m_player->m_yVelocity += yVelAdjustment;
 
-				if (config::debugModeEnabled) {
-					log::debug("{} m_yVelAdjustment: {}, predicted velocity: {}, actual velocity: {}",
-						matchesPrediction ? "applied" : "dropped", yVelAdjustment, predictedYVel, actualYVel);
-				}
+				log::debug("{} velocity adjustment:", matchesPrediction ? "applied" : "dropped");
+
+				log::NestScope nest;
+				log::debug("m_yVelAdjustment: {}", yVelAdjustment);
+				log::debug("predicted velocity: {}", predictedYVel);
+				log::debug("actual velocity: {}", actualYVel);
 
 				yVelAdjustment = 0.0;
 			}
@@ -329,7 +331,7 @@ namespace {
 			static_cast<SIPlayerObject*>(m_player)->beginTrackingYVel(m_accurateVel);
 		}
 
-		void applyInputResult(double ratio, double rawRatio, double inputSamplesPerTick) {
+		void applyInputResult(double ratio, double rawRatio) {
 			// vanilla explicitly does updateJump(0) but only for certain gamemodes
 			// the checks avoid double calling for those gamemodes
 			if (!m_playerFields->m_updateJumpCalled) m_player->updateJump(0.0f);
@@ -343,15 +345,18 @@ namespace {
 
 			m_accurateVel = static_cast<SIPlayerObject*>(m_player)->endTrackingYVel();
 
-			if (config::debugModeEnabled) {
-				int playerNumber = m_player->isPlayer1() ? 1 : 2;
-				log::debug(
-					"p{} preVel: {}, postVel: {}, preDisp: {}, postDisp: {}, teleported: {}, "
-					"physicsDt: {}, scaledDt: {}, rawRatio: {}, ratio: {}, inputSamplesPerTick: {}, "
-					"accurateYDisp: {}, accurateVel: {}",
-					playerNumber, m_preVel, postVel, m_preDisp, postDisp, teleported, m_physicsDt, m_scaledDt, rawRatio,
-					ratio, inputSamplesPerTick, m_accurateYDisp, m_accurateVel);
-			}
+			int playerNumber = m_player->isPlayer1() ? 1 : 2;
+			log::debug("");
+			log::debug("p{} input:", playerNumber);
+
+			log::NestScope nest;
+			log::debug("ratio: {} (raw: {})", ratio, rawRatio);
+			log::debug("velocity: {} -> {}", m_preVel, postVel);
+			log::debug("full tick displacement: {} -> {}", m_preDisp, postDisp);
+			log::debug("accurateVel: {}", m_accurateVel);
+			log::debug("accurateYDisp: {}", m_accurateYDisp);
+			log::debug("teleported: {}", teleported);
+			log::debug("physicsDt: {}", m_physicsDt);
 		}
 
 		void computeAdjustments() {
@@ -361,16 +366,8 @@ namespace {
 
 			double vanillaYVel = physics::advanceYVelocity(m_player, m_player->m_yVelocity, m_scaledDt, false);
 			m_accurateVel = physics::advanceYVelocity(m_player, m_accurateVel, m_scaledDt * (1.0 - m_lastRatio), true);
-			double& yVelAdjustment = m_playerFields->m_yVelAdjustment;
-			yVelAdjustment = physics::roundVelocity(m_accurateVel) - vanillaYVel;
+			m_playerFields->m_yVelAdjustment = physics::roundVelocity(m_accurateVel) - vanillaYVel;
 			m_playerFields->m_predictedYVel = vanillaYVel;
-
-			bool logDebug = config::debugModeEnabled && yVelAdjustment != 0.0;
-			if (logDebug) {
-				log::debug("predicted vanilla velocity: {}", vanillaYVel);
-				log::debug("accurate velocity: {}", physics::roundVelocity(m_accurateVel));
-				log::debug("m_yVelAdjustment: {}", yVelAdjustment);
-			}
 		}
 	};
 } // namespace
@@ -423,7 +420,7 @@ static void processInputs(float dt, bool processEntireQueue) {
 		playLayer->handleButton(input.m_isPush, static_cast<int>(input.m_button), !input.m_isPlayer2);
 
 		for (auto& state : playerStates) {
-			if (state.m_player) state.applyInputResult(ratio, rawRatio, inputSamplesPerTick);
+			if (state.m_player) state.applyInputResult(ratio, rawRatio);
 		}
 	}
 
