@@ -53,7 +53,7 @@
 			"type": "bool",
 			"default": false,
 			"name": "Debug Mode",
-			"description": "Enables logging for debugging purposes. Does not alter any functionality."
+			"description": "Enables logging for debugging purposes (around 20 lines per input). Does not alter any functionality."
 		},
 		"dangerous-settings": {
 			"name": "Dangerous Settings",
