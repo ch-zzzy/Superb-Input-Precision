@@ -25,6 +25,13 @@ class $modify(SIPlayerObject, PlayerObject) {
 		// m_subtickInputPos is where the player should've been at the moment of that input
 		// both of these are the tick start position if there hasn't been an input this tick
 		CCPoint m_subtickInputPos;
+
+		// the last block the player was touching at the moment of an input this tick, if any
+		GameObject* m_touchedBlock = nullptr;
+		CCRect m_touchedBlockRect;				   // block hitbox (including position) from *before* it moved
+		double m_touchedBlockInputRatio = 0.0;	   // the ratio of the input
+		double m_touchedBlockPushedYAtInput = 0.0; // how far it had pushed the player out of itself by then
+		bool m_touchedBlockIsOnHeadSide = false;
 	};
 
 	static void onModify(auto& self) {
@@ -32,14 +39,16 @@ class $modify(SIPlayerObject, PlayerObject) {
 	}
 
 	void update(float dt);
+	void updateWithAdjustments(float dt);
 
 	void updateJump(float dt);
 	void flipGravity(bool flip, bool noEffects);
 	void redirectPlayerForce(float rotation, float modifier, float minimum, float maximum);
 	void setYVelocity(double velocity, int type);
 
-	void updateWithAdjustments(float dt);
 	void beginTrackingYVel(double subtickYVel);
 	double endTrackingYVel();
 	void applyUnseenYVelOverwrite();
+
+	double getTouchedBlockAdjustment(float dt);
 };

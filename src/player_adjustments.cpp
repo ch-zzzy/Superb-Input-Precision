@@ -151,6 +151,8 @@ void SIPlayerObject::updateWithAdjustments(float dt) {
 
 		// start of modification
 		double& yDispAdjustment = m_fields->m_yDispAdjustment;
+		yDispAdjustment += getTouchedBlockAdjustment(dt);
+		
 		double adjustedYOffset = yOffset + yDispAdjustment;
 
 		bool adjustmentChangesPos = static_cast<float>(adjustedYOffset) != static_cast<float>(yOffset);

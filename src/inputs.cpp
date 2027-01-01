@@ -315,6 +315,15 @@ namespace {
 				collisions::predictCollisions(m_player, m_accurateYDisp, m_accurateVel, elapsedPhysicsDt, m_physicsDt);
 
 			if (collisionResult) {
+				if (collisionResult->m_touchedBlock) {
+					auto* pf = m_playerFields;
+					pf->m_touchedBlock = collisionResult->m_touchedBlock;
+					pf->m_touchedBlockRect = collisionResult->m_touchedBlock->getObjectRect();
+					pf->m_touchedBlockInputRatio = ratio;
+					pf->m_touchedBlockPushedYAtInput = collisionResult->m_yDisp - m_accurateYDisp;
+					pf->m_touchedBlockIsOnHeadSide = pf->m_touchedBlockPushedYAtInput * m_player->flipMod() < 0.0;
+				}
+
 				m_accurateYDisp = collisionResult->m_yDisp;
 				m_accurateVel = collisionResult->m_yVelocity;
 			}
@@ -341,7 +350,10 @@ namespace {
 
 			// a teleport overwrites the position, so the movement from before the input doesn't count
 			bool teleported = physics::getMovementAxisPos(m_player) != m_prePos;
-			if (teleported) m_accurateYDisp = 0.0;
+			if (teleported) {
+				m_accurateYDisp = 0.0;
+				m_playerFields->m_touchedBlock = nullptr;
+			}
 
 			m_accurateVel = static_cast<SIPlayerObject*>(m_player)->endTrackingYVel();
 
