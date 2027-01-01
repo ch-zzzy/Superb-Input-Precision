@@ -307,10 +307,15 @@ namespace {
 			float elapsedPhysicsDt = static_cast<float>(m_physicsDt * ratio);
 
 			m_accurateYDisp += segment * m_preDisp;
+			m_accurateVel = physics::advanceYVelocity(m_player, m_accurateVel, segmentDt, true);
 
-			auto collidedYDisp = collisions::getCollidedYDisplacement(
-				m_player, m_accurateYDisp, segmentDt, elapsedPhysicsDt, m_physicsDt);
-			if (collidedYDisp) m_accurateYDisp = *collidedYDisp;
+			auto collisionResult =
+				collisions::predictCollisions(m_player, m_accurateYDisp, m_accurateVel, elapsedPhysicsDt, m_physicsDt);
+
+			if (collisionResult) {
+				m_accurateYDisp = collisionResult->m_yDisp;
+				m_accurateVel = collisionResult->m_yVelocity;
+			}
 
 			float xOffset = static_cast<float>(physics::getXDisplacement(m_player, elapsedPhysicsDt));
 			float yOffset = static_cast<float>(m_accurateYDisp);
@@ -319,7 +324,6 @@ namespace {
 			m_playerFields->m_vanillaInputPos = m_player->getPosition();
 			m_playerFields->m_subtickInputPos = m_playerFields->m_vanillaInputPos + displacement;
 
-			m_accurateVel = physics::advanceYVelocity(m_player, m_accurateVel, segmentDt, true);
 			m_lastRatio = ratio;
 
 			static_cast<SIPlayerObject*>(m_player)->beginTrackingYVel(m_accurateVel);

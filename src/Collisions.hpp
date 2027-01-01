@@ -8,9 +8,16 @@
 // so sip can tell where a tick's movement would end up after collisions without running them
 namespace subtickinputs::collisions {
 
-	// what the net y displacement would be after collisions, given a proposed yDisp from the start of the tick
+	// where collisions would leave the player
+	struct CollisionResult {
+		double m_yDisp; // from the start of the tick
+		double m_yVelocity;
+		GameObject* m_touchedBlock; // the last block that snapped the player, if any
+	};
+
+	// given a proposed ydisp relative to the start of the tick, and the yvel at that point
 	// nullopt for a tick it can't predict yet
-	std::optional<double> getCollidedYDisplacement(
-		PlayerObject* player, double yDisp, float segmentDt, float elapsedPhysicsDt, float physicsDt);
+	std::optional<CollisionResult> predictCollisions(
+		PlayerObject* player, double yDisp, double yVelocity, float elapsedPhysicsDt, float physicsDt);
 
 } // namespace subtickinputs::collisions
